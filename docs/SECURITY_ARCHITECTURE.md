@@ -55,7 +55,7 @@ make security-scan
   [container-image](https://github.com/lipkau/gh-tools/tree/main/actions/container-image) action
 - 📦 **Publishes** to GitHub Container Registry, with a provenance attestation and an SBOM
 
-This repository doesn't deploy. The deployment lives in `lipkau/home.lab`.
+This repository doesn't deploy. The deployment lives in `lipkau/docker.config`, which runs the `main` tag.
 
 ### Security considerations
 
@@ -83,7 +83,7 @@ This repository doesn't deploy. The deployment lives in `lipkau/home.lab`.
 - 🔍 **Base image** security analysis
 - 📋 **SARIF reports** to GitHub Security tab
 - 📊 **Multiple output formats** (SARIF, JSON, table)
-- 🎯 **Multiple image tags** (latest, main)
+- 🎯 **Deployed image only** (`main`); `latest` is the last release, which nothing runs
 - 📈 **Vulnerability severity breakdown** in workflow summaries
 - 🎚️ **Severity filtering** — Only HIGH and CRITICAL vulnerabilities are reported
 - 🔧 **Actionable results** — Unfixed CVEs (no patch available) are excluded
@@ -106,8 +106,8 @@ This repository doesn't deploy. The deployment lives in `lipkau/home.lab`.
 ### Manual Triggers
 
 ```bash
-# Via GitHub UI or CLI
-gh workflow run security.yml --field image_tag=v1.2.3
+# Via GitHub UI or CLI; scans the main image
+gh workflow run security.yml
 ```
 
 ## Security Reports
@@ -229,11 +229,11 @@ A: Check that the repository has activity; GitHub may disable scheduled workflow
 ### Debugging Commands
 
 ```bash
-# Check if images exist
-docker pull ghcr.io/$REPO:latest
+# Check that the deployed image exists
+docker pull ghcr.io/$REPO:main
 
 # Local Trivy scan
-trivy image ghcr.io/$REPO:latest
+trivy image ghcr.io/$REPO:main
 
 # Local bandit scan
 bandit -r mealie_translate/
@@ -406,29 +406,23 @@ issues and CVEs without available patches. This leads to thousands of alerts tha
 uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
 with:
   severity: "HIGH,CRITICAL" # Skip LOW, MEDIUM noise
+  limit-severities-for-sarif: true # SARIF output ignores `severity` without it
   ignore-unfixed: true # Skip CVEs without available patches
   vuln-type: "os,library" # Focus on OS packages and libraries
 ```
 
 **Key Configuration Options**:
 
-1. **severity: "HIGH,CRITICAL"** — Only report vulnerabilities that pose significant risk
+1. **severity: "HIGH,CRITICAL"** — Only report vulnerabilities that pose significant risk;
+   `limit-severities-for-sarif` applies it to the SARIF upload too
 2. **ignore-unfixed: true** — Skip CVEs where no patched version exists (can't action them)
 3. **vuln-type: "os,library"** — Focus on actual security issues, not configuration
 
 **Result**: Dramatically reduced alert volume while maintaining coverage for actionable security issues.
 
-### Dismissing Stale Alerts
+### Stale Alerts
 
-For existing alerts that accumulated before filtering was enabled, use the maintenance workflow:
-
-```bash
-# Dismiss alerts older than 30 days (default)
-gh workflow run maintenance.yml -f dismiss_alerts=true
-
-# Dismiss alerts older than 7 days
-gh workflow run maintenance.yml -f dismiss_alerts=true -f alert_age_days=7
-```
-
-This will bulk dismiss old Trivy alerts with the reason "won't fix" and a comment explaining they are
-stale base image CVEs. The workflow only runs when manually triggered with `dismiss_alerts=true`.
+An alert closes as fixed when the next upload in its category no longer reports it.
+Code scanning never closes alerts in a category that stops uploading, so when a scan is removed,
+delete its configuration under Security → Code scanning → Tool status.
+Don't dismiss alerts in bulk: a real finding in the deployed image would be hidden with them.

@@ -9,12 +9,6 @@ on:
 
   # Allow manual trigger for security audits
   workflow_dispatch:
-    inputs:
-      image_tag:
-        description: "Docker image tag to scan (defaults to latest)"
-        required: false
-        default: "latest"
-        type: string
 
   # Monthly security audit
   schedule:
@@ -177,14 +171,16 @@ jobs:
             codeql-filtered.sarif
           retention-days: 30
 
+  # Scans `main`, the tag lipkau/docker.config deploys. `latest` is the last release, which nothing runs;
+  # scanning it filled code scanning with thousands of alerts for an image that isn't deployed.
   docker-security-scan-dev:
     name: Docker Image Security (main)
     runs-on: ubuntu-latest
     if: |
       !cancelled() && (
-        (github.event_name == 'workflow_dispatch' && github.event.inputs.image_tag == 'main') ||
-        (github.event_name == 'schedule') ||
-        (github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true' && github.event.workflow_run.head_branch == 'main')
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true')
       )
     needs: [check-cd-status]
     continue-on-error: false
@@ -196,264 +192,31 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Check if main image exists
-        id: image-check
-        run: |
-          if docker manifest inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main > /dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Image main exists"
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "Image main does not exist, skipping scan"
-          fi
 
       - name: Run Trivy vulnerability scanner
-        if: steps.image-check.outputs.exists == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:main
           format: "sarif"
           output: "trivy-results-dev.sarif"
           severity: "HIGH,CRITICAL"
+          # Without this, SARIF output ignores `severity` and reports every level.
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           vuln-type: "os,library"
 
       - name: Upload Trivy scan results to GitHub Security tab
-        if: steps.image-check.outputs.exists == 'true'
         uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        continue-on-error: true
         with:
           sarif_file: "trivy-results-dev.sarif"
           # Builds of main were tagged `dev` before; the category keeps the existing alerts' history.
           category: "docker-dev"
 
-  docker-security-scan-latest:
-    name: Docker Image Security (latest)
-    runs-on: ubuntu-latest
-    if: |
-      !cancelled() && (
-        (github.event_name == 'workflow_dispatch' && (github.event.inputs.image_tag == 'latest' || github.event.inputs.image_tag == '')) ||
-        (github.event_name == 'schedule') ||
-        (github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true' && startsWith(github.event.workflow_run.head_branch, 'v'))
-      )
-    needs: [check-cd-status]
-    continue-on-error: false
-
-    permissions:
-      security-events: write
-      contents: read
-      actions: read
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Check if latest image exists
-        id: image-check
-        run: |
-          if docker manifest inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest > /dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "Image latest exists"
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "Image latest does not exist, skipping scan"
-          fi
-
-      - name: Run Trivy vulnerability scanner
-        if: steps.image-check.outputs.exists == 'true'
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          format: "sarif"
-          output: "trivy-results-latest.sarif"
-          severity: "HIGH,CRITICAL"
-          ignore-unfixed: true
-          vuln-type: "os,library"
-
-      - name: Upload Trivy scan results to GitHub Security tab
-        if: steps.image-check.outputs.exists == 'true'
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        continue-on-error: true
-        with:
-          sarif_file: "trivy-results-latest.sarif"
-          category: "docker-latest"
-
-  docker-scout-scan:
-    name: Docker Scout Security Analysis
-    runs-on: ubuntu-latest
-    if: |
-      !cancelled() && (
-        (github.event_name == 'workflow_dispatch') ||
-        (github.event_name == 'schedule') ||
-        (github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true')
-      )
-    needs: [check-cd-status]
-    continue-on-error: true # Don't fail the whole pipeline if Scout has issues
-
-    permissions:
-      security-events: write
-      contents: read
-      actions: read
-      pull-requests: write # For PR comments
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check if latest image exists for Scout scan
-        id: scout-image-check
-        run: |
-          if docker manifest inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest > /dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "✅ Image latest exists for Scout scan"
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "⚠️ Image latest does not exist, skipping Scout scan"
-          fi
-
-      # Set up Docker Buildx (required for Scout)
-      - name: Set up Docker Buildx
-        if: steps.scout-image-check.outputs.exists == 'true'
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      # Login to GitHub Container Registry (required for Docker Scout)
-      - name: Log in to Container Registry
-        if: steps.scout-image-check.outputs.exists == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Docker Scout CVE Analysis
-        if: steps.scout-image-check.outputs.exists == 'true'
-        uses: docker/scout-action@4bbf17a9da65a7b5497361bb407e88cc9548f69c # v1.28.0
-        with:
-          command: cves
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          sarif-file: docker-scout-cves.sarif
-          summary: true
-        continue-on-error: true # Continue even if Scout fails due to entitlement issues
-
-      - name: Docker Scout Policy Evaluation
-        if: steps.scout-image-check.outputs.exists == 'true'
-        uses: docker/scout-action@4bbf17a9da65a7b5497361bb407e88cc9548f69c # v1.28.0
-        with:
-          command: policy
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          exit-code: false # Don't fail on policy violations, just report
-        continue-on-error: true # Continue even if Scout fails due to entitlement issues
-
-      - name: Docker Scout SBOM Generation
-        if: steps.scout-image-check.outputs.exists == 'true'
-        uses: docker/scout-action@4bbf17a9da65a7b5497361bb407e88cc9548f69c # v1.28.0
-        with:
-          command: sbom
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          format: json
-          output: docker-scout-sbom.json
-        continue-on-error: true # Continue even if Scout fails due to entitlement issues
-
-      - name: Upload Scout CVE results to GitHub Security tab
-        if: steps.scout-image-check.outputs.exists == 'true' && hashFiles('docker-scout-cves.sarif') != ''
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        continue-on-error: true
-        with:
-          sarif_file: docker-scout-cves.sarif
-          category: "docker-scout"
-
-      - name: Upload Scout artifacts
-        if: steps.scout-image-check.outputs.exists == 'true' && always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: docker-scout-results
-          path: |
-            docker-scout-*.sarif
-            docker-scout-*.json
-          retention-days: 30
-        continue-on-error: true
-
-  # Fallback security scanning with Trivy (no entitlements required)
-  trivy-scan:
-    name: Trivy Security Analysis (Fallback)
-    runs-on: ubuntu-latest
-    if: |
-      !cancelled() && (
-        (github.event_name == 'workflow_dispatch') ||
-        (github.event_name == 'schedule') ||
-        (github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true')
-      )
-    needs: [check-cd-status]
-    continue-on-error: true
-
-    permissions:
-      security-events: write
-      contents: read
-      actions: read
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Check if latest image exists for Trivy scan
-        id: trivy-image-check
-        run: |
-          if docker manifest inspect ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest > /dev/null 2>&1; then
-            echo "exists=true" >> $GITHUB_OUTPUT
-            echo "✅ Image latest exists for Trivy scan"
-          else
-            echo "exists=false" >> $GITHUB_OUTPUT
-            echo "⚠️ Image latest does not exist, skipping Trivy scan"
-          fi
-
-      - name: Login to GitHub Container Registry
-        if: steps.trivy-image-check.outputs.exists == 'true'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Run Trivy vulnerability scanner
-        if: steps.trivy-image-check.outputs.exists == 'true'
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          format: "sarif"
-          output: "trivy-results.sarif"
-          severity: "HIGH,CRITICAL"
-          ignore-unfixed: true
-          vuln-type: "os,library"
-
-      - name: Upload Trivy scan results to GitHub Security tab
-        if: steps.trivy-image-check.outputs.exists == 'true'
-        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
-        with:
-          sarif_file: "trivy-results.sarif"
-          category: "trivy"
-
-      - name: Upload Trivy results
-        if: steps.trivy-image-check.outputs.exists == 'true' && always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-results
-          path: trivy-results.sarif
-          retention-days: 30
-
   security-summary:
     name: Security Summary
     runs-on: ubuntu-latest
-    needs:
-      [
-        check-cd-status,
-        python-security-scan,
-        docker-security-scan-dev,
-        docker-security-scan-latest,
-        docker-scout-scan,
-      ]
-    if: always() && (needs.python-security-scan.result != 'skipped' || needs.docker-security-scan-dev.result != 'skipped' || needs.docker-security-scan-latest.result != 'skipped')
+    needs: [check-cd-status, python-security-scan, docker-security-scan-dev]
+    if: always() && (needs.python-security-scan.result != 'skipped' || needs.docker-security-scan-dev.result != 'skipped')
     permissions:
       contents: write # Required for creating commit comments
       actions: read # Required for downloading artifacts
@@ -477,24 +240,10 @@ jobs:
           fi
 
           # Docker security status
-          dev_result="${{ needs.docker-security-scan-dev.result }}"
-          latest_result="${{ needs.docker-security-scan-latest.result }}"
-          scout_result="${{ needs.docker-scout-scan.result }}"
-
-          if [ "$dev_result" == "success" ] || [ "$latest_result" == "success" ]; then
+          if [ "${{ needs.docker-security-scan-dev.result }}" == "success" ]; then
             echo "✅ **Docker Security Scan (Trivy):** Passed" >> $GITHUB_STEP_SUMMARY
           else
             echo "❌ **Docker Security Scan (Trivy):** Failed" >> $GITHUB_STEP_SUMMARY
-          fi
-
-          if [ "$scout_result" == "success" ]; then
-            echo "✅ **Docker Security Scan (Scout):** Passed" >> $GITHUB_STEP_SUMMARY
-          elif [ "$scout_result" == "failure" ]; then
-            echo "❌ **Docker Security Scan (Scout):** Failed" >> $GITHUB_STEP_SUMMARY
-          elif [ "$scout_result" == "skipped" ]; then
-            echo "⏭️ **Docker Security Scan (Scout):** Skipped" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "⚠️ **Docker Security Scan (Scout):** $scout_result" >> $GITHUB_STEP_SUMMARY
           fi
 
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -507,9 +256,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const pythonStatus = '${{ needs.python-security-scan.result }}' === 'success' ? '✅' : '❌';
-            const devStatus = '${{ needs.docker-security-scan-dev.result }}';
-            const latestStatus = '${{ needs.docker-security-scan-latest.result }}';
-            const dockerStatus = (devStatus === 'success' || latestStatus === 'success') ? '✅' : '❌';
+            const dockerStatus = '${{ needs.docker-security-scan-dev.result }}' === 'success' ? '✅' : '❌';
 
             const body = `🔒 **Security Scan Completed**
 
