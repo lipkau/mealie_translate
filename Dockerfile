@@ -19,6 +19,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 # Alpine's busybox brings crond and crontab, so there are no system packages to add.
 # Every runtime dependency has a musllinux wheel, so no compiler is needed either.
 
+# Alpine patches its packages sooner than the Python image is rebuilt on them, so take
+# those fixes on every build instead of waiting for the next upstream image.
+RUN apk upgrade --no-cache
+
 # Create non-root user
 RUN adduser -D -s /bin/sh app \
   && mkdir -p /app \

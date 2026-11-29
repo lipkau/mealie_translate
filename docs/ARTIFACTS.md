@@ -65,16 +65,9 @@ The `Image` job uploads no artifacts. Its job summary lists the image tags and d
 - **Usage**: Security auditing, vulnerability tracking
 - **Size**: ~10-100 KB
 
-### Docker Security Reports (per image)
+### Docker Image Scan
 
-- **Artifact Name**: `docker-security-reports-{tag}-{run_id}`
-- **Contents**:
-  - `trivy-results-{tag}.sarif` - Container vulnerability scan (SARIF)
-  - `trivy-report-{tag}.json` - Detailed container security report
-  - `trivy-table-{tag}.txt` - Human-readable vulnerability table
-- **Retention**: 90 days
-- **Usage**: Container security auditing, base image vulnerability tracking
-- **Size**: ~100KB-1MB depending on vulnerabilities found
+The `main` image scan uploads its SARIF to the Security tab and keeps no artifact.
 
 ### Security Summary
 
@@ -101,7 +94,7 @@ The `Image` job uploads no artifacts. Its job summary lists the image tags and d
 
 All security scans upload SARIF files to GitHub's Security tab:
 
-- **Security Pipeline**: Comprehensive multi-image scanning
+- **Security Pipeline**: CodeQL and a Trivy scan of the deployed `main` image
 
 ### Security Advisories
 

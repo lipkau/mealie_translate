@@ -37,14 +37,10 @@ See [Image Cleanup](DOCKER_IMAGE_STRATEGY.md#image-cleanup).
 **Triggers**: after CI on `main`, monthly, manual.
 
 - **Python Security Scan**: static analysis and dependency vulnerability scanning
-- **Docker Security Scan**: Trivy scans of the `main` and `latest` images
+- **Docker Security Scan**: Trivy scan of the `main` image, the one that is deployed
 - **Security Summary**: one report across the scans
 
 See [Security Architecture](SECURITY_ARCHITECTURE.md).
-
-### 🔧 Maintenance - `.github/workflows/maintenance.yml`
-
-Dismisses code scanning alerts that no longer apply.
 
 ## Dependency Updates
 
