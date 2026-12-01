@@ -38,7 +38,8 @@ environment, which `make setup` creates in `.venv/`.
 ## Images
 
 CI publishes `ghcr.io/lipkau/mealie_translate`; `docs/DOCKER_IMAGE_STRATEGY.md` lists the tags.
-This repository only publishes images. The deployment lives in `lipkau/docker.config`, which runs the `main` tag.
+For PRs that affect the shipped image, explain the compatibility impact and apply exactly one
+release label. If the level is unclear, leave the PR unlabeled and ask. The deployment lives in `lipkau/docker.config`.
 
 ## Reference
 

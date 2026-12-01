@@ -287,8 +287,7 @@ The project follows semantic versioning (SemVer):
 - **MINOR**: New features (backward compatible)
 - **PATCH**: Bug fixes (backward compatible)
 
-Releases are automated through GitHub Actions when tags are pushed. [docs/RELEASING.md](../docs/RELEASING.md) has the
-steps.
+Label shipped changes before merging. [Releasing](../docs/RELEASING.md) explains the label choices and recovery.
 
 ## Community and Communication
 

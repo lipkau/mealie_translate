@@ -100,6 +100,11 @@ Any additional information that reviewers should know:
 - Future considerations
 - Known limitations
 
+## Release impact
+
+<!-- For shipped changes, explain the compatibility impact and apply one release label.
+See docs/RELEASING.md. Leave the PR unlabeled and ask if the level is unclear. -->
+
 ## Final Checklist
 
 Before submitting, please verify:

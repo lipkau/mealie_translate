@@ -1,4 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>lipkau/gh-tools//renovate/default"]
+  "extends": [
+    "github>lipkau/gh-tools//renovate/default",
+    "github>lipkau/gh-tools//renovate/container-release"
+  ]
 }

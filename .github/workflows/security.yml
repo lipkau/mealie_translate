@@ -169,8 +169,7 @@ jobs:
             codeql-filtered.sarif
           retention-days: 30
 
-  # Scans `main`, the tag lipkau/docker.config deploys. `latest` is the last release, which nothing runs;
-  # scanning it filled code scanning with thousands of alerts for an image that isn't deployed.
+  # The release job promotes the validated `main` image, so scan its candidate digest.
   docker-security-scan-dev:
     name: Docker Image Security (main)
     runs-on: ubuntu-latest

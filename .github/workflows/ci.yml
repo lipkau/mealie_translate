@@ -5,7 +5,6 @@ name: Continuous Integration
 on:
   push:
     branches: [main]
-    tags: ["v*"]
     paths-ignore:
       - ".github/**"
       - "!.github/workflows/**" # Still include workflow changes
@@ -16,13 +15,29 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Pull requests cancel superseded runs; every push to main and every tag publishes its image.
+# Only pull requests cancel superseded runs.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  release-check:
+    name: Classify release changes
+    uses: lipkau/gh-tools/.github/workflows/release-check.yml@921da4ce45fe4c7523673815d14b6fd04372d19c # container-image/v2.0.1
+    permissions:
+      contents: read
+      pull-requests: read
+    with:
+      paths: |
+        Dockerfile
+        .dockerignore
+        pyproject.toml
+        main.py
+        mealie_translate/
+        scripts/docker-entrypoint.sh
+
   markdown:
+    needs: release-check
     name: Markdown Lint and Format
     runs-on: ubuntu-latest
     steps:
@@ -39,6 +54,7 @@ jobs:
       - run: make lint-markdown
 
   code-quality-and-coverage:
+    needs: release-check
     name: Code Quality & Test Coverage
     runs-on: ubuntu-latest
     steps:
@@ -95,6 +111,7 @@ jobs:
           retention-days: 14
 
   test:
+    needs: release-check
     name: Unit Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
     strategy:
@@ -142,6 +159,7 @@ jobs:
           retention-days: 14
 
   integration-test:
+    needs: release-check
     name: Integration Tests
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'run-integration-tests')
@@ -203,21 +221,50 @@ jobs:
 
   image:
     name: Image
-    needs: [markdown, code-quality-and-coverage, test, docker-test]
+    if: >-
+      !cancelled() && github.ref_type != 'tag' &&
+      needs.release-check.result == 'success' &&
+      needs.markdown.result == 'success' &&
+      needs.code-quality-and-coverage.result == 'success' &&
+      needs.test.result == 'success' &&
+      needs.docker-test.result == 'success' &&
+      (needs.integration-test.result == 'success' ||
+       (github.event_name == 'pull_request' && needs.integration-test.result == 'skipped'))
+    needs: [release-check, markdown, code-quality-and-coverage, test, integration-test, docker-test]
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.event_name == 'pull_request' && github.run_id || 'ghcr-publish' }}
+      queue: max
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.image.outputs.digest }}
     steps:
-      # `latest` is the newest release from main (the action's default, `latest: release`).
-      - uses: lipkau/gh-tools/actions/container-image@e3ed36df3d68c66d7ebf27f5ab0d3b0a7cf45af3 # container-image/v1.0.0
+      - uses: lipkau/gh-tools/actions/container-image@921da4ce45fe4c7523673815d14b6fd04372d19c # container-image/v2.0.1
+        id: image
+        with:
+          latest: main
+
+  release:
+    name: Release image
+    if: github.ref == 'refs/heads/main'
+    needs: [image, release-check]
+    uses: lipkau/gh-tools/.github/workflows/release-container.yml@921da4ce45fe4c7523673815d14b6fd04372d19c # container-image/v2.0.1
+    permissions:
+      contents: write
+      packages: write
+      pull-requests: read
+    with:
+      digest: ${{ needs.image.outputs.digest }}
+      paths: ${{ needs.release-check.outputs.paths }}
 
   # The only check the main branch ruleset requires, so the matrix can change freely.
   # Add every new job to `needs`.
   ci-result:
     name: CI result
     if: always()
-    needs: [markdown, code-quality-and-coverage, test, integration-test, docker-test, image]
+    needs: [release-check, markdown, code-quality-and-coverage, test, integration-test, docker-test, image, release]
     runs-on: ubuntu-latest
     steps:
       - name: Fail unless every job passed or was skipped

@@ -1,35 +1,35 @@
 # CI/CD Pipeline Architecture
 
 This repository tests its code and publishes its container image. It doesn't deploy:
-the deployment lives in `lipkau/home.lab`, which pins the image by digest.
+the deployment lives in `lipkau/docker.config`, which pins the image by digest.
 
 ## Workflows
 
 ### 🔍 Continuous Integration - `.github/workflows/ci.yml`
 
-**Triggers**: pull requests to `main`, pushes to `main`, `v*` tags, manual runs.
+**Triggers**: pull requests to `main`, pushes to `main`, and manual runs.
 
 | Job                          | What it does                                                             |
 | ---------------------------- | ------------------------------------------------------------------------ |
+| Release classification       | Checks shipped changes for an explicit release label                     |
 | Markdown Lint and Format     | Biome on all Markdown                                                    |
 | Code Quality & Test Coverage | Linting, then unit tests with coverage (Python 3.14)                     |
 | Unit Tests (matrix)          | Unit tests on Python 3.11 to 3.14                                        |
 | Integration Tests            | On pushes, and on PRs labeled `run-integration-tests`                    |
 | Dockerfile Testing Target    | Builds the Dockerfile's `testing` stage                                  |
 | Image                        | Builds and pushes the image once the checks above pass                   |
+| Release image                | Creates a version and promotes the digest already built on `main`        |
 | CI result                    | Fails if any other job failed; the one check the `main` ruleset requires |
 
 The `Image` job uses the shared
 [container-image](https://github.com/lipkau/gh-tools/tree/main/actions/container-image) action.
 [Docker Image Strategy](DOCKER_IMAGE_STRATEGY.md) lists the tags each build gets.
 
-A new push to a PR cancels the PR's running CI. Pushes to `main` and version tags never cancel
-each other, so each one publishes its image. When you add a job, add it to `CI result`'s `needs`.
+A new push to a PR cancels the PR's running CI. Main publication, release promotion and cleanup share a queue. When you add a job, add it to `CI result`'s `needs`.
 
 ### 🧹 Image Cleanup - `.github/workflows/image-cleanup.yml`
 
-**Triggers**: `pull_request: closed`, Mondays, manual (dry run by default).
-Deletes closed PRs' images and old builds of `main`; `main`, `dev`, `latest` and release images stay.
+Runs daily and on manual request. Previews are eligible for deletion seven days after publication.
 See [Image Cleanup](DOCKER_IMAGE_STRATEGY.md#image-cleanup).
 
 ### 🔒 Security Scanning - `.github/workflows/security.yml`
@@ -37,7 +37,7 @@ See [Image Cleanup](DOCKER_IMAGE_STRATEGY.md#image-cleanup).
 **Triggers**: after CI on `main`, monthly, manual.
 
 - **Python Security Scan**: static analysis and dependency vulnerability scanning
-- **Docker Security Scan**: Trivy scan of the `main` image, the one that is deployed
+- **Docker Security Scan**: Trivy scan of the latest validated `main` image
 - **Security Summary**: one report across the scans
 
 See [Security Architecture](SECURITY_ARCHITECTURE.md).
@@ -65,8 +65,7 @@ quietly (`continue-on-error: true`), and the reports stay available as workflow 
 
 ## Releasing
 
-Tag a commit on `main` with `v1.2.3` and push the tag. CI publishes the release image
-and moves `latest`. [RELEASING.md](RELEASING.md) has the whole procedure.
+CI publishes versions for classified shipped changes on `main`. See [Releasing](RELEASING.md).
 
 ## Troubleshooting
 
@@ -79,5 +78,5 @@ and moves `latest`. [RELEASING.md](RELEASING.md) has the whole procedure.
 ### Image not published
 
 - The `Image` job only runs when the jobs it needs passed.
-- A release tag must point at a commit on `main`.
+- Check that each shipped change has a valid release label.
 - A PR from a fork is built but not pushed.
