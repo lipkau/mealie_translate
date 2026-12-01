@@ -32,11 +32,9 @@ jobs:
         id: check
         run: |
           if [ "${{ github.event.workflow_run.conclusion }}" == "success" ]; then
-            echo "result=true" >> $GITHUB_OUTPUT
-            echo "should-scan=true" >> $GITHUB_OUTPUT
+            printf "%s\n" "result=true" "should-scan=true" >> "$GITHUB_OUTPUT"
           else
-            echo "result=false" >> $GITHUB_OUTPUT
-            echo "should-scan=false" >> $GITHUB_OUTPUT
+            printf "%s\n" "result=false" "should-scan=false" >> "$GITHUB_OUTPUT"
           fi
 
   python-security-scan:
@@ -224,30 +222,32 @@ jobs:
     steps:
       - name: Create security summary
         run: |
-          echo "# 🔒 Security Scan Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "**Scan triggered by:** ${{ github.event_name }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Repository:** ${{ github.repository }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Commit:** ${{ github.sha }}" >> $GITHUB_STEP_SUMMARY
-          echo "**Date:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
+          {
+            echo "# 🔒 Security Scan Summary"
+            echo ""
+            echo "**Scan triggered by:** ${{ github.event_name }}"
+            echo "**Repository:** ${{ github.repository }}"
+            echo "**Commit:** ${{ github.sha }}"
+            echo "**Date:** $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+            echo ""
 
-          # Python security status
-          if [ "${{ needs.python-security-scan.result }}" == "success" ]; then
-            echo "✅ **Python Security Scan:** Passed (bandit + pip-audit + CodeQL)" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "❌ **Python Security Scan:** Failed" >> $GITHUB_STEP_SUMMARY
-          fi
+            # Python security status
+            if [ "${{ needs.python-security-scan.result }}" == "success" ]; then
+              echo "✅ **Python Security Scan:** Passed (bandit + pip-audit + CodeQL)"
+            else
+              echo "❌ **Python Security Scan:** Failed"
+            fi
 
-          # Docker security status
-          if [ "${{ needs.docker-security-scan-dev.result }}" == "success" ]; then
-            echo "✅ **Docker Security Scan (Trivy):** Passed" >> $GITHUB_STEP_SUMMARY
-          else
-            echo "❌ **Docker Security Scan (Trivy):** Failed" >> $GITHUB_STEP_SUMMARY
-          fi
+            # Docker security status
+            if [ "${{ needs.docker-security-scan-dev.result }}" == "success" ]; then
+              echo "✅ **Docker Security Scan (Trivy):** Passed"
+            else
+              echo "❌ **Docker Security Scan (Trivy):** Failed"
+            fi
 
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "📊 **Detailed reports available in GitHub Security tab**" >> $GITHUB_STEP_SUMMARY
+            echo ""
+            echo "📊 **Detailed reports available in GitHub Security tab**"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comment on commit (if triggered by CD)
         if: github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true'
