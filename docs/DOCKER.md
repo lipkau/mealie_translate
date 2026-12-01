@@ -53,16 +53,13 @@ The project automatically publishes Docker images to GitHub Container Registry (
 
 ### Image Tags
 
-| Tag                             | Description                      | When Updated             |
-| ------------------------------- | -------------------------------- | ------------------------ |
-| `latest`                        | Latest stable release            | Version tag on main      |
-| `1.2.3`, `1.2`, `1`, `v1.2.3`   | Releases                         | Version tag on main      |
-| `main`                          | Latest validated build from main | Push to main             |
-| `sha-<commit>`                  | Any build, by commit             | Every build              |
-| branch name (`fix/x` → `fix-x`) | PR preview image for testing     | Every push to an open PR |
+| Tags                             | When updated                |
+| -------------------------------- | --------------------------- |
+| `latest`, `main`, `sha-<commit>` | Successful builds of `main` |
+| `v1.2.3`, `1.2.3`, `1.2`, `1`    | Versioned release           |
+| `pr-<number>`, `sha-<commit>`    | Pull request preview        |
 
-All tags use the same Dockerfile stage and produce identical images.
-[Docker Image Strategy](DOCKER_IMAGE_STRATEGY.md) has the details.
+[Docker Image Strategy](DOCKER_IMAGE_STRATEGY.md) describes the tags and retention.
 
 ### Pulling Images
 
@@ -239,25 +236,10 @@ services:
 
 ## Publishing and Deployment
 
-### Automatic Publishing
+### Automatic publishing
 
-Images are automatically published to GHCR when:
-
-1. **Push to main branch**: `:main` and `:sha-<commit>`
-2. **Version tag on main**: `:1.2.3`, `:1.2`, `:1`, `:v1.2.3`, `:latest` and `:sha-<commit>` (single build)
-3. **Pull request**: the branch name and `:sha-<commit>` (deleted on PR close)
-
-### Manual Publishing
-
-```bash
-# Create a release
-git tag v1.0.0
-git push origin v1.0.0
-
-# Build and push locally (if needed)
-docker build -t ghcr.io/lipkau/mealie_translate:custom .
-docker push ghcr.io/lipkau/mealie_translate:custom
-```
+CI publishes successful builds of `main` and pull requests. The release job promotes the
+published digest for classified changes on `main`. See [Releasing](RELEASING.md) for the steps.
 
 ### CI/CD Integration
 

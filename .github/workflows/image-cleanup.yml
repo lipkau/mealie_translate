@@ -1,16 +1,8 @@
 name: Image cleanup
 
-# Deletes stale images from GHCR: images of closed PRs, superseded PR builds,
-# and main builds beyond the newest 10 that are older than 30 days. Release,
-# `latest` and `main` images stay. Untagged images whose tag moved on are only
-# listed in the run summary, since a deployment may still pin one by digest.
-# See https://github.com/lipkau/gh-tools/tree/main/actions/ghcr-cleanup
-
 on:
-  pull_request:
-    types: [closed]
   schedule:
-    - cron: "17 3 * * 1" # Mondays 03:17 UTC
+    - cron: "17 3 * * *"
   workflow_dispatch:
     inputs:
       dry-run:
@@ -20,20 +12,13 @@ on:
 
 permissions: {}
 
-concurrency:
-  group: image-cleanup
-  cancel-in-progress: false
-
 jobs:
   cleanup:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    uses: lipkau/gh-tools/.github/workflows/cleanup-images.yml@5f8881d3cb752129120e9d6e268e5115e555f530 # ghcr-cleanup/v2.0.0
     permissions:
       contents: read
       packages: write
       pull-requests: read
-    steps:
-      - uses: lipkau/gh-tools/actions/ghcr-cleanup@6fc67d2a62dbda07fbf335536d4bd590fd8691a9 # ghcr-cleanup/v1.0.0
-        with:
-          dry-run: ${{ inputs.dry-run || false }}
-          keep-tags: ^dev$
+    with:
+      dry-run: ${{ inputs.dry-run || false }}
+      keep-tags: ^dev$
