@@ -465,18 +465,16 @@ client = httpx.AsyncClient(
     timeout=httpx.Timeout(30.0, read=60.0),
 )
 
-# For OpenAI SDK or similar libraries that accept custom httpx clients
-import httpx
-from openai import AsyncOpenAI
+# For the OpenAI SDK, which since v3 takes only HTTPX2 clients
+from openai import AsyncOpenAI, DefaultAsyncHttpx2Client
 
-http_client = httpx.AsyncClient(http2=True)
 client = AsyncOpenAI(
     api_key=api_key,
-    http_client=http_client,
+    http_client=DefaultAsyncHttpx2Client(http2=True),
 )
 ```
 
-**Dependency**: Requires `httpx[http2]` which installs `h2`, `hpack`, and `hyperframe` packages.
+**Dependency**: Requires `httpx[http2]` and `httpx2[http2]`, which install `h2`, `hpack`, and `hyperframe` packages.
 
 **Fallback**: If the server doesn't support HTTP/2, httpx automatically falls back to HTTP/1.1.
 

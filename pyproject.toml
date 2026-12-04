@@ -28,6 +28,7 @@ classifiers = [
 ]
 dependencies = [
     "httpx[http2]>=0.28.1",
+    "httpx2[http2]>=2.18.0",
     "openai>=3.61,<4",
     "pint>=0.25.3",
     "python-dotenv>=1.2.2",
