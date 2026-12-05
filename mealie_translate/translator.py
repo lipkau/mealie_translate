@@ -3,8 +3,7 @@
 import asyncio
 from typing import Any
 
-import httpx
-from openai import AsyncOpenAI
+from openai import AsyncOpenAI, DefaultAsyncHttpx2Client
 
 from .config import Settings
 from .logger import get_logger
@@ -84,10 +83,10 @@ TEMPERATURE CONVERSION EXAMPLES:
         Args:
             settings: Application settings containing API configuration
         """
-        http_client = httpx.AsyncClient(http2=True)
+        # openai v3 only types HTTPX2 clients; this helper keeps the SDK's timeout and pool defaults.
         self.client = AsyncOpenAI(
             api_key=settings.openai_api_key,
-            http_client=http_client,
+            http_client=DefaultAsyncHttpx2Client(http2=True),
         )
         self.target_language = settings.target_language
         self.max_retries = settings.max_retries
