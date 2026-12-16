@@ -1,5 +1,5 @@
 # Stage 1: Base image with Python requirements
-FROM python:3.15-alpine@sha256:ea999940db7b53a00bca06859e4f9e029f432f6c9a30a5138ef3a6e74925d568 AS base
+FROM python:3.15-alpine@sha256:8cec9d3b3500a37c019f8688183b2416eef3b243d5b2ca2c080a58db15762f20 AS base
 
 # Add image labels for metadata
 LABEL org.opencontainers.image.title="Mealie Recipe Translator"
