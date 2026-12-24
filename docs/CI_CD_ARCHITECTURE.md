@@ -13,8 +13,8 @@ the deployment lives in `lipkau/docker.config`, which pins the image by digest.
 | ---------------------------- | ------------------------------------------------------------------------ |
 | Release classification       | Checks shipped changes for an explicit release label                     |
 | Markdown Lint and Format     | Biome on all Markdown                                                    |
-| Code Quality & Test Coverage | Linting, then unit tests with coverage (Python 3.14)                     |
-| Unit Tests (matrix)          | Unit tests on Python 3.11 to 3.14                                        |
+| Code Quality & Test Coverage | Linting, then unit tests with coverage                                   |
+| Unit Tests (matrix)          | Unit tests on each Python version in the job's matrix                    |
 | Integration Tests            | On pushes, and on PRs labeled `run-integration-tests`                    |
 | Dockerfile Testing Target    | Builds the Dockerfile's `testing` stage                                  |
 | Image                        | Builds and pushes the image once the checks above pass                   |

@@ -62,7 +62,8 @@ Enhancement suggestions are welcome! Please use the feature request template and
 
 ### Prerequisites
 
-- Python 3.11+ (Recommended: 3.14 - see [README](../README.md#local-development))
+- Python: any version that `requires-python` in `pyproject.toml` allows. `.python-version` names the one the image
+  and CI use, and pyenv picks it up.
 - Git
 - OpenAI API key for testing (optional)
 - Docker (optional, for containerized development)
