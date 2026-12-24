@@ -20,7 +20,7 @@ Our CI/CD pipelines capture comprehensive artifacts for debugging, compliance, a
 - **Features**:
   - Published to GitHub's test results UI via `dorny/test-reporter`
   - Codecov integration for coverage tracking
-  - Generated on Python 3.14 (latest stable)
+  - Generated on the Python version that the `Code Quality & Test Coverage` job in `.github/workflows/ci.yml` sets up
 - **Size**: ~1-5 MB
 
 ### Test Matrix Results

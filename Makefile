@@ -50,9 +50,8 @@ VENV_PATH := $(shell if [ -d ".venv" ]; then echo ".venv"; elif [ -d "venv" ]; t
 PYTHON := $(VENV_PATH)/bin/python
 PIP := $(VENV_PATH)/bin/pip
 
-# Python version requirements
-REQUIRED_PYTHON_VERSION := 3.11
-PREFERRED_PYTHON_VERSION := 3.14.0
+# The oldest Python that pyproject.toml's requires-python allows; .python-version names the preferred one.
+REQUIRED_PYTHON_VERSION := $(shell sed -n 's/^requires-python = ">=\([0-9.]*\)"/\1/p' pyproject.toml)
 
 # Check if pyenv is available and .python-version exists
 PYENV_AVAILABLE := $(shell command -v pyenv 2> /dev/null)
@@ -191,7 +190,7 @@ check-python:
 		echo "❌ Python version $$python_version is too old. Please install Python $$required_version or newer."; \
 		echo ""; \
 		echo "Recommended installation methods:"; \
-		echo "  • Using pyenv: pyenv install $(PREFERRED_PYTHON_VERSION) && pyenv local $(PREFERRED_PYTHON_VERSION)"; \
+		echo "  • Using pyenv: pyenv install (reads .python-version)"; \
 		echo "  • Using system package manager (brew, apt, etc.)"; \
 		echo "  • Download from python.org"; \
 		exit 1; \

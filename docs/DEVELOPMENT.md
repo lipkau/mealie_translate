@@ -271,7 +271,7 @@ MAX_CONCURRENT_TRANSLATIONS=3  # Max parallel OpenAI API calls
 #### Python Version
 
 ```bash
-make check-python  # Verify Python 3.11+ is available
+make check-python  # Verify that Python meets requires-python in pyproject.toml
 ```
 
 #### Virtual Environment Issues

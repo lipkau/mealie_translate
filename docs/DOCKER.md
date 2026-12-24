@@ -121,7 +121,7 @@ configured cron schedule. Use `make docker-run` to start it.
 
 The Dockerfile uses a multi-stage build process:
 
-1. **Base Stage**: Python 3.14 with system dependencies
+1. **Base Stage**: The Python image that the `Dockerfile` pins, with system dependencies
 2. **Runtime Stage**: Production dependencies, cron entrypoint, healthcheck
 3. **Testing Stage**: Adds dev dependencies and runs tests (CI only, never published)
 
