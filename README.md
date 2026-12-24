@@ -155,7 +155,7 @@ For more details, see the documentation or the `tools/` directory for model eval
 4. **Converts units** from imperial to metric
 5. **Updates recipes** in Mealie with translated content
 
-If a translation comes back empty, cut off or with ingredients missing, the recipe stays unchanged in Mealie.
+If a translation comes back empty, cut off or with ingredients missing, the recipe keeps its original text in Mealie.
 The log names the recipe, and the next run tries it again.
 
 Processed recipes are tracked via the recipe `extras` field using the configured `PROCESSED_TAG` key.
