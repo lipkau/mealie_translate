@@ -142,9 +142,11 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
 
     This function modifies the structured fields of an ingredient:
     - quantity: Updated with converted numeric value
-    - unit: Updated with metric unit info
+    - unit: Replaced with the metric unit, by name only
     - display: Regenerated with converted values
-    - note: Updated if it contains the original measurement
+
+    The text fields (note, originalText) are left alone: the LLM converts the
+    measurements they contain when it translates them.
 
     Args:
         ingredient: Mealie ingredient dictionary with quantity, unit, food, etc.
@@ -179,10 +181,9 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
 
     converted["quantity"] = new_quantity
 
-    if isinstance(unit_info, dict):
-        converted["unit"] = {**unit_info, "name": new_unit}
-    else:
-        converted["unit"] = {"name": new_unit}
+    # Mealie identifies a unit by its id and ignores the name next to it, so keeping any
+    # field of the imperial unit would save the metric quantity with the imperial unit.
+    converted["unit"] = {"name": new_unit}
 
     food_name = ""
     food_info = ingredient.get("food")
@@ -199,18 +200,6 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
         display_parts.append(food_name)
 
     converted["display"] = " ".join(display_parts)
-
-    if ingredient.get("note"):
-        old_display = ingredient.get("display", "")
-        if old_display and old_display in ingredient["note"]:
-            converted["note"] = ingredient["note"].replace(
-                old_display, converted["display"]
-            )
-        else:
-            converted["note"] = converted["display"]
-
-    if ingredient.get("originalText"):
-        converted["originalText"] = converted["display"]
 
     return converted
 

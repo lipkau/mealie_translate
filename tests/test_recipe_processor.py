@@ -296,3 +296,65 @@ def test_dry_run_from_settings(dry_run_settings):
     ):
         proc = RecipeProcessor(dry_run_settings)
         assert proc.dry_run is True
+
+
+def _recipe_with_cup() -> dict:
+    return {
+        "slug": "cake",
+        "name": "Cake",
+        "extras": {},
+        "recipeIngredient": [
+            {"quantity": 2.0, "unit": {"id": "cup-id", "name": "cup"}},
+            {"quantity": 3.0, "unit": None},
+        ],
+    }
+
+
+@pytest.fixture
+def saving_processor(processor):
+    """Processor whose translation changes nothing and whose saves succeed."""
+    client = processor.mealie_client
+    client.is_recipe_processed = MagicMock(return_value=False)
+    client.get_recipe_details = AsyncMock(return_value=_recipe_with_cup())
+    client.get_or_create_unit = AsyncMock(return_value={"id": "ml-id", "name": "ml"})
+    client.update_recipe = AsyncMock(return_value=True)
+    processor.translator.translate_recipe = AsyncMock(side_effect=lambda r: r)
+    return processor
+
+
+@pytest.mark.parametrize("batch", [True, False])
+async def test_converted_ingredients_link_to_stored_unit(saving_processor, batch):
+    """A converted amount is saved with the metric unit Mealie knows."""
+    if batch:
+        await saving_processor._process_recipe_batch_concurrent([_recipe_with_cup()])
+    else:
+        await saving_processor.process_single_recipe("cake")
+
+    saved = saving_processor.mealie_client.update_recipe.call_args.args[1]
+    assert saved["recipeIngredient"] == [
+        {
+            "quantity": 480.0,
+            "unit": {"id": "ml-id", "name": "ml"},
+            "display": "480 ml",
+        },
+        {"quantity": 3.0, "unit": None},
+    ]
+
+
+async def test_recipe_is_not_saved_without_metric_unit(saving_processor):
+    """Without a unit to link to, the recipe stays as it is and costs no LLM call."""
+    saving_processor.mealie_client.get_or_create_unit.side_effect = RuntimeError("403")
+
+    assert await saving_processor.process_single_recipe("cake") is False
+
+    saving_processor.translator.translate_recipe.assert_not_called()
+    saving_processor.mealie_client.update_recipe.assert_not_called()
+
+
+async def test_dry_run_creates_no_unit(saving_processor):
+    """A dry run must not change Mealie, units included."""
+    saving_processor.dry_run = True
+
+    assert await saving_processor.process_single_recipe("cake") is True
+
+    saving_processor.mealie_client.get_or_create_unit.assert_not_called()

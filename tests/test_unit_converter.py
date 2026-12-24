@@ -174,6 +174,30 @@ class TestConvertIngredient:
         assert result["unit"]["name"] == "g"
         assert result["display"] == "455 g ground beef"
 
+    def test_converted_unit_drops_imperial_identity(self):
+        """Mealie links units by id, so the cup's id would turn 240 ml into 240 cups."""
+        ingredient = {
+            "quantity": 1.0,
+            "unit": {"id": "cup-id", "name": "cup", "abbreviation": "c"},
+            "food": {"name": "flour"},
+        }
+
+        assert convert_ingredient(ingredient)["unit"] == {"name": "ml"}
+
+    def test_text_fields_are_kept_for_the_llm(self):
+        ingredient = {
+            "quantity": 1.0,
+            "unit": {"name": "cup"},
+            "food": {"name": "flour"},
+            "note": "sifted, plus extra for dusting",
+            "display": "1 cup flour sifted, plus extra for dusting",
+            "originalText": "1 cup flour, sifted, plus extra for dusting",
+        }
+        result = convert_ingredient(ingredient)
+
+        assert result["note"] == ingredient["note"]
+        assert result["originalText"] == ingredient["originalText"]
+
     def test_ingredient_without_unit_unchanged(self):
         ingredient = {
             "quantity": 3.0,
