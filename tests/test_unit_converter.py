@@ -132,6 +132,14 @@ class TestConvertQuantity:
         assert quantity == 80
         assert unit == "ml"
 
+    @pytest.mark.parametrize(
+        ("quantity", "unit", "expected"),
+        [(0.5, "teaspoon", 2.5), (0.25, "teaspoon", 1.25), (0, "teaspoon", 0)],
+    )
+    def test_small_amount_is_not_rounded_away(self, quantity, unit, expected):
+        """Saving 0 would erase the amount from the recipe."""
+        assert convert_quantity(quantity, unit) == (expected, "ml")
+
     def test_non_imperial_unit_unchanged(self):
         quantity, unit = convert_quantity(100.0, "ml")
         assert quantity == 100.0
