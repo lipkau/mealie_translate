@@ -33,8 +33,6 @@ def verify_prompt_consistency():
         print(f"   {translator.TRANSLATION_RULES_BASE[:100]}...")
 
         print(f"\n4. Model: {translator.model}")
-        print("5. Max Tokens: 2000")
-        print("6. Temperature: 0.1")
 
         print("\n✅ SUCCESS: Model comparison tools now use identical prompts!")
         print("   Both basic_model_comparison.py and detailed_model_comparison.py")

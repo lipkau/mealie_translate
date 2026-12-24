@@ -1,11 +1,12 @@
 """Tests for OpenAI translator."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from openai.types.chat import ChatCompletion
 
 from mealie_translate.config import Settings
-from mealie_translate.translator import RecipeTranslator
+from mealie_translate.translator import IncompleteReplyError, RecipeTranslator
 
 
 @pytest.fixture
@@ -159,3 +160,115 @@ async def test_translate_notes(translator):
     assert len(result) == 2
     assert result[0]["title"] == "Translated: Note Title"
     assert result[0]["text"] == "Translated: Note content"
+
+
+def completion(content, finish_reason="stop"):
+    """Build an OpenAI response with one reply."""
+    return ChatCompletion.model_validate(
+        {
+            "id": "test",
+            "object": "chat.completion",
+            "created": 0,
+            "model": "test",
+            "choices": [
+                {
+                    "index": 0,
+                    "finish_reason": finish_reason,
+                    "message": {"role": "assistant", "content": content},
+                }
+            ],
+        }
+    )
+
+
+@pytest.fixture
+def replies(translator):
+    """Replace the OpenAI request with a mock whose side_effect lists the replies."""
+    translator.client = MagicMock()
+    translator.client.chat.completions.create = AsyncMock()
+    return translator.client.chat.completions.create
+
+
+@pytest.mark.parametrize("empty_reply", [None, "", "  \n"])
+async def test_empty_reply_is_requested_again(translator, replies, empty_reply):
+    """An empty reply is not a translation."""
+    replies.side_effect = [completion(empty_reply), completion("Pancakes")]
+
+    assert await translator._translate_text("Pfannkuchen") == "Pancakes"
+
+
+async def test_recipe_fails_when_replies_stay_empty(translator, replies):
+    """Failing keeps the caller from saving a recipe with its text erased."""
+    replies.return_value = completion("")
+
+    with pytest.raises(IncompleteReplyError, match="empty"):
+        await translator.translate_recipe({"name": "Pfannkuchen"})
+
+    assert replies.await_count == translator.max_retries
+
+
+@pytest.mark.parametrize("finish_reason", ["length", "content_filter"])
+async def test_cut_off_reply_is_rejected_without_retry(
+    translator, replies, finish_reason
+):
+    """The same request would be cut off again, so it is not paid for twice."""
+    replies.return_value = completion("Mix the flour and", finish_reason)
+
+    with pytest.raises(IncompleteReplyError, match=finish_reason):
+        await translator._translate_text("Mehl und Zucker mischen, dann backen.")
+
+    assert replies.await_count == 1
+
+
+@pytest.mark.parametrize(
+    "bad_reply",
+    [
+        "1. flour\n3. salt",
+        "1. flour\n2. salt",
+        "1. flour\n2.\n3. salt",
+        "1. flour\n1. sugar\n3. salt",
+        "1. flour\n2. sugar\n3. salt\n4. pepper",
+        "Here you go:\n1. flour\n2. sugar\n3. salt",
+        "flour\nsugar\nsalt",
+    ],
+)
+async def test_mismatched_ingredient_list_is_requested_again(
+    translator, replies, bad_reply
+):
+    """A skipped or extra line must not move texts to another ingredient."""
+    replies.side_effect = [
+        completion(bad_reply),
+        completion("1. flour\n\n2. sugar, approx. 5 g\n3. salt"),
+    ]
+
+    result = await translator._translate_ingredients(
+        [{"note": "Mehl"}, {"note": "Zucker, ca. 5 g"}, {"note": "Salz"}]
+    )
+
+    assert [ingredient["note"] for ingredient in result] == [
+        "flour",
+        "sugar, approx. 5 g",
+        "salt",
+    ]
+
+
+async def test_ingredient_texts_are_sent_one_per_line(translator, replies):
+    """Blank texts are kept as they are, and line breaks do not add list lines."""
+    replies.return_value = completion("1. flour, sifted\n2. salt")
+
+    result = await translator._translate_ingredient_batch(
+        ["Mehl,\ngesiebt", " ", "Salz"]
+    )
+
+    assert result == ["flour, sifted", " ", "salt"]
+    prompt = replies.call_args.kwargs["messages"][1]["content"]
+    assert "\n1. Mehl, gesiebt\n2. Salz\n" in prompt
+
+
+async def test_single_ingredient_needs_no_number(translator, replies):
+    """Models tend to leave out the number of a list with one line."""
+    replies.return_value = completion("240 ml flour")
+
+    assert await translator._translate_ingredient_batch(["1 cup flour"]) == [
+        "240 ml flour"
+    ]
