@@ -16,7 +16,7 @@ the deployment lives in `lipkau/docker.config`, which pins the image by digest.
 | Code Quality & Test Coverage | Linting, then unit tests with coverage                                   |
 | Unit Tests (matrix)          | Unit tests on each Python version in the job's matrix                    |
 | Integration Tests            | On pushes, and on PRs labeled `run-integration-tests`                    |
-| Dockerfile Testing Target    | Builds the Dockerfile's `testing` stage                                  |
+| Dockerfile Testing Target    | Builds the `testing` stage, then runs `tests/smoke.sh` on the image      |
 | Image                        | Builds and pushes the image once the checks above pass                   |
 | Release image                | Creates a version and promotes the digest already built on `main`        |
 | CI result                    | Fails if any other job failed; the one check the `main` ruleset requires |
