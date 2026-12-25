@@ -116,6 +116,13 @@ TEMPERATURE CONVERSION EXAMPLES:
         """
         translated_recipe = recipe.copy()
 
+        # The ingredient list is the reply most likely to be rejected. Asking for it first
+        # keeps a recipe that fails on every run from paying for all its steps each time.
+        if recipe.get("recipeIngredient"):
+            translated_recipe["recipeIngredient"] = await self._translate_ingredients(
+                recipe["recipeIngredient"]
+            )
+
         if recipe.get("name"):
             translated_recipe["name"] = await self._translate_text(recipe["name"])
 
@@ -128,11 +135,6 @@ TEMPERATURE CONVERSION EXAMPLES:
             translated_recipe[
                 "recipeInstructions"
             ] = await self._translate_instructions(recipe["recipeInstructions"])
-
-        if recipe.get("recipeIngredient"):
-            translated_recipe["recipeIngredient"] = await self._translate_ingredients(
-                recipe["recipeIngredient"]
-            )
 
         if recipe.get("notes"):
             translated_recipe["notes"] = await self._translate_notes(recipe["notes"])

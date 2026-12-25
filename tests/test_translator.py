@@ -207,6 +207,22 @@ async def test_recipe_fails_when_replies_stay_empty(translator, replies):
     assert replies.await_count == translator.max_retries
 
 
+async def test_rejected_ingredients_stop_before_the_other_texts(translator, replies):
+    """A failed recipe is tried again on every run, so it must fail cheaply."""
+    replies.return_value = completion("1. flour")
+
+    with pytest.raises(IncompleteReplyError, match="2 ingredient texts"):
+        await translator.translate_recipe(
+            {
+                "name": "Pfannkuchen",
+                "recipeInstructions": [{"text": "Mischen."}, {"text": "Backen."}],
+                "recipeIngredient": [{"note": "Mehl"}, {"note": "Zucker"}],
+            }
+        )
+
+    assert replies.await_count == translator.max_retries
+
+
 @pytest.mark.parametrize("finish_reason", ["length", "content_filter"])
 async def test_cut_off_reply_is_rejected_without_retry(
     translator, replies, finish_reason
