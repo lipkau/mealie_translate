@@ -1,6 +1,6 @@
 services:
   mealie-translator:
-    image: ghcr.io/lipkau/mealie_translate:latest@sha256:e5bbbb150a2b4f548c663507b5258f8fa3960baf83b77646adece70eb28d343b
+    image: ghcr.io/lipkau/mealie_translate:latest@sha256:4b4304a3d8e82b77bcbde708fd0e3890df934ef2a37d18c43d47035395cf4230
     environment:
       # Required: Your Mealie server details
       - MEALIE_BASE_URL=https://your-mealie-instance.com
