@@ -105,7 +105,7 @@ def convert_quantity(
         quantity: The numeric quantity to convert
         from_unit: The imperial unit name (e.g., "cups", "oz")
         round_to: Round the result to the nearest multiple (default: 5), unless
-            that would leave nothing
+            it is too small for that
 
     Returns:
         Tuple of (converted_quantity, metric_unit_name)
@@ -128,10 +128,12 @@ def convert_quantity(
 
         converted_value = converted.magnitude
 
-        if round_to > 0:
-            rounded = round(converted_value / round_to) * round_to
-            # Half a teaspoon would round to 0, and Mealie shows no amount for that.
-            converted_value = rounded or converted_value
+        # Rounding a small amount changes it too much: 1½ teaspoons would become 10 ml, a
+        # third too much, and half a teaspoon 0. From 5 multiples on, it is at most 10%.
+        if round_to > 0 and converted_value >= 5 * round_to:
+            converted_value = round(converted_value / round_to) * round_to
+        else:
+            converted_value = round(converted_value, 2)
 
         return float(converted_value), metric_unit
 
@@ -170,8 +172,9 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
     if not unit_name or not is_imperial_unit(unit_name):
         return converted
 
+    # Mealie stores 0 for an ingredient without an amount: there is nothing to convert.
     quantity = ingredient.get("quantity")
-    if quantity is None:
+    if not quantity:
         return converted
 
     try:

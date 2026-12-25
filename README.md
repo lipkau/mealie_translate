@@ -101,7 +101,7 @@ The application automatically converts imperial units to metric:
 
 Parsed ingredients are linked to the milliliter and gram units of your Mealie instance.
 Their amounts are rounded to the nearest 5 ml or 5 g.
-Amounts that would become 0 are not rounded: ½ teaspoon is saved as 2.5 ml.
+Amounts below 25 ml or 25 g are not rounded, because that changes them too much: 1½ teaspoons become 7.5 ml.
 If Mealie has no such unit, the application creates `ml` or `g`.
 For that, the API token's user needs permission to organize the group's data.
 

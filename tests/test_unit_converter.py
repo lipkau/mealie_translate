@@ -134,10 +134,17 @@ class TestConvertQuantity:
 
     @pytest.mark.parametrize(
         ("quantity", "unit", "expected"),
-        [(0.5, "teaspoon", 2.5), (0.25, "teaspoon", 1.25), (0, "teaspoon", 0)],
+        [
+            (0.25, "teaspoon", 1.25),
+            (1 / 3, "teaspoon", 1.67),
+            (0.5, "teaspoon", 2.5),
+            (1.5, "teaspoon", 7.5),
+            (1.5, "tablespoon", 22.5),
+            (1.75, "tablespoon", 25),
+        ],
     )
-    def test_small_amount_is_not_rounded_away(self, quantity, unit, expected):
-        """Saving 0 would erase the amount from the recipe."""
+    def test_small_amount_is_not_rounded(self, quantity, unit, expected):
+        """Multiples of 5 would erase it, or add a third to 1½ teaspoons of yeast."""
         assert convert_quantity(quantity, unit) == (expected, "ml")
 
     def test_non_imperial_unit_unchanged(self):
@@ -230,17 +237,17 @@ class TestConvertIngredient:
         assert result["quantity"] == 500.0
         assert result["unit"]["name"] == "ml"
 
-    def test_ingredient_without_quantity_unchanged(self):
+    @pytest.mark.parametrize("quantity", [None, 0])
+    def test_ingredient_without_quantity_unchanged(self, quantity):
         ingredient = {
-            "quantity": None,
+            "quantity": quantity,
             "unit": {"name": "cups"},
             "food": {"name": "flour"},
             "note": "flour",
         }
         result = convert_ingredient(ingredient)
 
-        assert result["quantity"] is None
-        assert result["unit"]["name"] == "cups"
+        assert result == ingredient
 
     def test_original_ingredient_not_modified(self):
         original = {

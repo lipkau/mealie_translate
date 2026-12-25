@@ -44,6 +44,7 @@ CRITICAL VOLUME CONVERSION EXAMPLES:
 ROUNDING EXAMPLES:
 - 227g becomes 225g, 454g becomes 455g, 163°C becomes 165°C, 175°C stays 175°C
 - Always round to make measurements practical for home cooking
+- EXCEPTION: do NOT round amounts below 25 ml or 25 g: 1/2 teaspoon becomes 2.5 ml, 1 1/2 teaspoons becomes 7.5 ml
 """
 
     TRANSLATION_RULES_BASE = """
