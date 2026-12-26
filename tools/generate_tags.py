@@ -67,7 +67,7 @@ Examples:
             logger.error("MEALIE_API_TOKEN not configured")
             return 1
 
-        if args.dry_run:
+        if args.dry_run or settings.dry_run:
             logger.info("DRY RUN mode enabled — no changes will be made")
 
         generate_tags = not args.categories_only
