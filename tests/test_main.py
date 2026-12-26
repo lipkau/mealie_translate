@@ -3,7 +3,10 @@
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import pytest
+import respx
+from httpx import Response
 
+from mealie_translate.config import Settings
 from mealie_translate.main import async_main, main
 
 
@@ -152,3 +155,52 @@ async def test_async_main_exception_handling(mock_get_settings):
 
     result = await async_main()
     assert result == 1
+
+
+@pytest.mark.parametrize("recipe_args", [[], ["--recipe", "kuchen"]])
+@pytest.mark.parametrize(
+    ("dry_run_setting", "dry_run_args"), [(True, []), (False, ["--dry-run"])]
+)
+@respx.mock
+async def test_dry_run_only_reads_from_mealie(
+    dry_run_setting, dry_run_args, recipe_args
+):
+    """A dry run changes nothing in Mealie, whether the setting or the flag asks for it."""
+    url = "https://test.mealie.com/api"
+    recipe = {
+        "slug": "kuchen",
+        "name": "Kuchen",
+        "extras": {},
+        "tags": [],
+        "recipeCategory": [],
+        "recipeIngredient": [
+            {"quantity": 1.0, "unit": {"id": "cup-id", "name": "cup"}, "note": "Mehl"}
+        ],
+    }
+    respx.get(f"{url}/recipes").mock(
+        return_value=Response(200, json={"items": [recipe]})
+    )
+    respx.get(f"{url}/recipes/kuchen").mock(return_value=Response(200, json=recipe))
+    respx.get(f"{url}/organizers/tags").mock(
+        return_value=Response(200, json={"items": []})
+    )
+    respx.route().mock(return_value=Response(200, json={"name": "written"}))
+    settings = Settings(
+        mealie_base_url="https://test.mealie.com",
+        mealie_api_token="test-token",
+        openai_api_key="test-key",
+        dry_run=dry_run_setting,
+    )
+
+    with (
+        patch("sys.argv", ["main.py", *recipe_args, *dry_run_args]),
+        patch("mealie_translate.main.get_settings", return_value=settings),
+        patch(
+            "mealie_translate.translator.RecipeTranslator._call_openai",
+            AsyncMock(return_value="dessert"),
+        ) as call_openai,
+    ):
+        assert await async_main() == 0
+
+    assert call_openai.called
+    assert {call.request.method for call in respx.calls} == {"GET"}
