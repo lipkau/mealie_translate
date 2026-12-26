@@ -104,7 +104,8 @@ def convert_quantity(
     Args:
         quantity: The numeric quantity to convert
         from_unit: The imperial unit name (e.g., "cups", "oz")
-        round_to: Round the result to the nearest multiple (default: 5)
+        round_to: Round the result to the nearest multiple (default: 5), unless
+            it is too small for that
 
     Returns:
         Tuple of (converted_quantity, metric_unit_name)
@@ -127,8 +128,12 @@ def convert_quantity(
 
         converted_value = converted.magnitude
 
-        if round_to > 0:
+        # Rounding a small amount changes it too much: 1½ teaspoons would become 10 ml, a
+        # third too much, and half a teaspoon 0. From 5 multiples on, it is at most 10%.
+        if round_to > 0 and converted_value >= 5 * round_to:
             converted_value = round(converted_value / round_to) * round_to
+        else:
+            converted_value = round(converted_value, 2)
 
         return float(converted_value), metric_unit
 
@@ -142,9 +147,11 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
 
     This function modifies the structured fields of an ingredient:
     - quantity: Updated with converted numeric value
-    - unit: Updated with metric unit info
+    - unit: Replaced with the metric unit, by name only
     - display: Regenerated with converted values
-    - note: Updated if it contains the original measurement
+
+    The text fields (note, originalText) are left alone: the LLM converts the
+    measurements they contain when it translates them.
 
     Args:
         ingredient: Mealie ingredient dictionary with quantity, unit, food, etc.
@@ -165,8 +172,9 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
     if not unit_name or not is_imperial_unit(unit_name):
         return converted
 
+    # Mealie stores 0 for an ingredient without an amount: there is nothing to convert.
     quantity = ingredient.get("quantity")
-    if quantity is None:
+    if not quantity:
         return converted
 
     try:
@@ -179,10 +187,9 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
 
     converted["quantity"] = new_quantity
 
-    if isinstance(unit_info, dict):
-        converted["unit"] = {**unit_info, "name": new_unit}
-    else:
-        converted["unit"] = {"name": new_unit}
+    # Mealie identifies a unit by its id and ignores the name next to it, so keeping any
+    # field of the imperial unit would save the metric quantity with the imperial unit.
+    converted["unit"] = {"name": new_unit}
 
     food_name = ""
     food_info = ingredient.get("food")
@@ -199,18 +206,6 @@ def convert_ingredient(ingredient: dict[str, Any]) -> dict[str, Any]:
         display_parts.append(food_name)
 
     converted["display"] = " ".join(display_parts)
-
-    if ingredient.get("note"):
-        old_display = ingredient.get("display", "")
-        if old_display and old_display in ingredient["note"]:
-            converted["note"] = ingredient["note"].replace(
-                old_display, converted["display"]
-            )
-        else:
-            converted["note"] = converted["display"]
-
-    if ingredient.get("originalText"):
-        converted["originalText"] = converted["display"]
 
     return converted
 

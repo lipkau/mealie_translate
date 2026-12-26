@@ -7,7 +7,6 @@ from openai import AsyncOpenAI, DefaultAsyncHttpx2Client
 
 from .config import Settings
 from .logger import get_logger
-from .unit_converter import convert_ingredients
 
 
 class RecipeTranslator:
@@ -45,6 +44,7 @@ CRITICAL VOLUME CONVERSION EXAMPLES:
 ROUNDING EXAMPLES:
 - 227g becomes 225g, 454g becomes 455g, 163°C becomes 165°C, 175°C stays 175°C
 - Always round to make measurements practical for home cooking
+- EXCEPTION: do NOT round amounts below 25 ml or 25 g: 1/2 teaspoon becomes 2.5 ml, 1 1/2 teaspoons becomes 7.5 ml
 """
 
     TRANSLATION_RULES_BASE = """
@@ -202,42 +202,33 @@ Text to translate and convert: {text}
     async def _translate_ingredients(
         self, ingredients: list[dict[str, Any]]
     ) -> list[dict[str, Any]]:
-        """Translate recipe ingredients and convert units.
-
-        This method performs two operations:
-        1. Converts structured unit fields (quantity, unit) from imperial to metric
-        2. Translates text fields (note, originalText) to the target language
-
-        The unit conversion uses deterministic conversion factors that match
-        the LLM prompts, ensuring consistency between structured and text data.
+        """Translate the text fields (note, originalText) of recipe ingredients.
 
         Args:
             ingredients: List of ingredient dictionaries
 
         Returns:
-            List of translated ingredient dictionaries with converted units
+            List of translated ingredient dictionaries
         """
         if not ingredients:
             return ingredients
 
-        converted_ingredients = convert_ingredients(ingredients)
-
         ingredient_texts = []
-        for ingredient in converted_ingredients:
+        for ingredient in ingredients:
             if ingredient.get("note"):
                 ingredient_texts.append(ingredient["note"])
             if ingredient.get("originalText"):
                 ingredient_texts.append(ingredient["originalText"])
 
         if not ingredient_texts:
-            return converted_ingredients
+            return ingredients
 
         translated_texts = await self._translate_ingredient_batch(ingredient_texts)
 
         translated_ingredients = []
         text_index = 0
 
-        for ingredient in converted_ingredients:
+        for ingredient in ingredients:
             translated_ingredient = ingredient.copy()
 
             if ingredient.get("note"):

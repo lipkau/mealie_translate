@@ -132,6 +132,21 @@ class TestConvertQuantity:
         assert quantity == 80
         assert unit == "ml"
 
+    @pytest.mark.parametrize(
+        ("quantity", "unit", "expected"),
+        [
+            (0.25, "teaspoon", 1.25),
+            (1 / 3, "teaspoon", 1.67),
+            (0.5, "teaspoon", 2.5),
+            (1.5, "teaspoon", 7.5),
+            (1.5, "tablespoon", 22.5),
+            (1.75, "tablespoon", 25),
+        ],
+    )
+    def test_small_amount_is_not_rounded(self, quantity, unit, expected):
+        """Multiples of 5 would erase it, or add a third to 1½ teaspoons of yeast."""
+        assert convert_quantity(quantity, unit) == (expected, "ml")
+
     def test_non_imperial_unit_unchanged(self):
         quantity, unit = convert_quantity(100.0, "ml")
         assert quantity == 100.0
@@ -174,6 +189,30 @@ class TestConvertIngredient:
         assert result["unit"]["name"] == "g"
         assert result["display"] == "455 g ground beef"
 
+    def test_converted_unit_drops_imperial_identity(self):
+        """Mealie links units by id, so the cup's id would turn 240 ml into 240 cups."""
+        ingredient = {
+            "quantity": 1.0,
+            "unit": {"id": "cup-id", "name": "cup", "abbreviation": "c"},
+            "food": {"name": "flour"},
+        }
+
+        assert convert_ingredient(ingredient)["unit"] == {"name": "ml"}
+
+    def test_text_fields_are_kept_for_the_llm(self):
+        ingredient = {
+            "quantity": 1.0,
+            "unit": {"name": "cup"},
+            "food": {"name": "flour"},
+            "note": "sifted, plus extra for dusting",
+            "display": "1 cup flour sifted, plus extra for dusting",
+            "originalText": "1 cup flour, sifted, plus extra for dusting",
+        }
+        result = convert_ingredient(ingredient)
+
+        assert result["note"] == ingredient["note"]
+        assert result["originalText"] == ingredient["originalText"]
+
     def test_ingredient_without_unit_unchanged(self):
         ingredient = {
             "quantity": 3.0,
@@ -198,17 +237,17 @@ class TestConvertIngredient:
         assert result["quantity"] == 500.0
         assert result["unit"]["name"] == "ml"
 
-    def test_ingredient_without_quantity_unchanged(self):
+    @pytest.mark.parametrize("quantity", [None, 0])
+    def test_ingredient_without_quantity_unchanged(self, quantity):
         ingredient = {
-            "quantity": None,
+            "quantity": quantity,
             "unit": {"name": "cups"},
             "food": {"name": "flour"},
             "note": "flour",
         }
         result = convert_ingredient(ingredient)
 
-        assert result["quantity"] is None
-        assert result["unit"]["name"] == "cups"
+        assert result == ingredient
 
     def test_original_ingredient_not_modified(self):
         original = {
