@@ -77,27 +77,6 @@ jobs:
           output: "codeql-results"
         continue-on-error: true
 
-      - name: Cache pip dependencies
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-security-3.14-${{ hashFiles('pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-security-3.14-
-            ${{ runner.os }}-pip-security-
-            ${{ runner.os }}-pip-
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -e .[dev]
-
-      - run: make security-bandit PYTHON=python
-        continue-on-error: true
-
-      - run: make security-pip-audit PYTHON=python
-        continue-on-error: true
-
       - name: Filter CodeQL results
         if: always()
         run: |
@@ -162,11 +141,60 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
+          name: codeql-report-${{ github.run_id }}
+          path: codeql-filtered.sarif
+          retention-days: 30
+
+  # Installs packages, whose code could use the job's token. So it is not part of the job above, which may
+  # change security alerts.
+  python-audit:
+    name: Python Audit (bandit, pip-audit)
+    runs-on: ubuntu-latest
+    if: |
+      !cancelled() && (
+        github.event_name == 'workflow_dispatch' ||
+        github.event_name == 'schedule' ||
+        (github.event_name == 'workflow_run' && needs.check-cd-status.outputs.should-scan == 'true')
+      )
+    needs: [check-cd-status]
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15"
+
+      - name: Cache pip dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pip
+          key: ${{ runner.os }}-pip-security-3.14-${{ hashFiles('pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-pip-security-3.14-
+            ${{ runner.os }}-pip-security-
+            ${{ runner.os }}-pip-
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[dev]
+
+      - run: make security-bandit PYTHON=python
+        continue-on-error: true
+
+      - run: make security-pip-audit PYTHON=python
+        continue-on-error: true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
           name: python-security-reports-${{ github.run_id }}
           path: |
             bandit-report.json
             pip-audit-report.json
-            codeql-filtered.sarif
           retention-days: 30
 
   # The release job promotes the validated `main` image, so scan its candidate digest.
@@ -212,8 +240,8 @@ jobs:
   security-summary:
     name: Security Summary
     runs-on: ubuntu-latest
-    needs: [check-cd-status, python-security-scan, docker-security-scan-dev]
-    if: always() && (needs.python-security-scan.result != 'skipped' || needs.docker-security-scan-dev.result != 'skipped')
+    needs: [check-cd-status, python-security-scan, python-audit, docker-security-scan-dev]
+    if: always() && (needs.python-security-scan.result != 'skipped' || needs.python-audit.result != 'skipped' || needs.docker-security-scan-dev.result != 'skipped')
     permissions:
       contents: write # Required for creating commit comments
       actions: read # Required for downloading artifacts
@@ -232,9 +260,14 @@ jobs:
 
             # Python security status
             if [ "${{ needs.python-security-scan.result }}" == "success" ]; then
-              echo "✅ **Python Security Scan:** Passed (bandit + pip-audit + CodeQL)"
+              echo "✅ **Python Security Scan (CodeQL):** Passed"
             else
-              echo "❌ **Python Security Scan:** Failed"
+              echo "❌ **Python Security Scan (CodeQL):** Failed"
+            fi
+            if [ "${{ needs.python-audit.result }}" == "success" ]; then
+              echo "✅ **Python Audit (bandit + pip-audit):** Passed"
+            else
+              echo "❌ **Python Audit (bandit + pip-audit):** Failed"
             fi
 
             # Docker security status
@@ -255,11 +288,13 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
             const pythonStatus = '${{ needs.python-security-scan.result }}' === 'success' ? '✅' : '❌';
+            const auditStatus = '${{ needs.python-audit.result }}' === 'success' ? '✅' : '❌';
             const dockerStatus = '${{ needs.docker-security-scan-dev.result }}' === 'success' ? '✅' : '❌';
 
             const body = `🔒 **Security Scan Completed**
 
             ${pythonStatus} Python Code Security
+            ${auditStatus} Python Audit
             ${dockerStatus} Docker Image Security
 
             📊 [View detailed results](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})`;
