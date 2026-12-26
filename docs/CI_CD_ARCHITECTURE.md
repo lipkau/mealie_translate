@@ -36,7 +36,8 @@ See [Image Cleanup](DOCKER_IMAGE_STRATEGY.md#image-cleanup).
 
 **Triggers**: after CI on `main`, monthly, manual.
 
-- **Python Security Scan**: static analysis and dependency vulnerability scanning
+- **Python Code Security**: static analysis with CodeQL
+- **Python Audit**: bandit and pip-audit, in a job of its own because it installs packages
 - **Docker Security Scan**: Trivy scan of the latest validated `main` image
 - **Security Summary**: one report across the scans
 
@@ -58,7 +59,10 @@ They read their configuration from environment variables.
 | Job                  | Permissions                                                 |
 | -------------------- | ----------------------------------------------------------- |
 | Image                | `contents: read`, `packages: write` (push to GHCR)          |
+| Python Code Security | `contents: read`, `security-events: write`, `actions: read` |
 | Docker security scan | `contents: read`, `security-events: write`, `actions: read` |
+
+A job that installs packages gets `contents: read` only, because their code could use the job's token.
 
 Security scans upload SARIF to the Security tab. Without GitHub Advanced Security the upload fails
 quietly (`continue-on-error: true`), and the reports stay available as workflow artifacts.

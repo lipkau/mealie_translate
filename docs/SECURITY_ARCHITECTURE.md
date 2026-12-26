@@ -120,7 +120,8 @@ gh workflow run security.yml
 
 ### Workflow Artifacts
 
-- `python-security-reports/` - Bandit and pip-audit results
+- `python-security-reports-*/` - Bandit and pip-audit results
+- `codeql-report-*/` - CodeQL results
 - `docker-security-reports-*/` - Trivy analysis per image tag
 
 ### Notifications
