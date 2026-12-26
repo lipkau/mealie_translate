@@ -88,9 +88,13 @@ async def test_get_recipe_details_not_found(mock_settings):
 async def test_update_recipe_success(mock_settings):
     """Test successful recipe update."""
     recipe_slug = "test-recipe"
-    recipe_data = {"name": "Updated Recipe", "description": "Updated description"}
+    as_read = {"name": "Recipe", "updatedAt": "2026-01-01T10:00:00Z", "comments": []}
+    recipe_data = {**as_read, "name": "Updated Recipe"}
 
-    respx.put(f"https://test.mealie.com/api/recipes/{recipe_slug}").mock(
+    respx.get(f"https://test.mealie.com/api/recipes/{recipe_slug}").mock(
+        return_value=Response(200, json=as_read)
+    )
+    put_route = respx.put(f"https://test.mealie.com/api/recipes/{recipe_slug}").mock(
         return_value=Response(200, json=recipe_data)
     )
 
@@ -98,6 +102,36 @@ async def test_update_recipe_success(mock_settings):
         result = await client.update_recipe(recipe_slug, recipe_data)
 
     assert result is True
+    assert put_route.called
+
+
+@pytest.mark.parametrize(
+    "current",
+    [
+        Response(200, json={"updatedAt": "2026-01-01T10:05:00Z", "comments": []}),
+        Response(
+            200,
+            json={"updatedAt": "2026-01-01T10:00:00Z", "comments": [{"text": "Yum"}]},
+        ),
+        Response(404),
+    ],
+    ids=["edited", "commented", "renamed or deleted"],
+)
+@respx.mock
+async def test_update_recipe_keeps_changes_made_meanwhile(mock_settings, current):
+    """A recipe that changed in Mealie since it was read is not overwritten."""
+    url = "https://test.mealie.com/api/recipes/test-recipe"
+    respx.get(url).mock(return_value=current)
+    put_route = respx.put(url).mock(return_value=Response(200, json={}))
+
+    async with MealieClient(mock_settings) as client:
+        result = await client.update_recipe(
+            "test-recipe",
+            {"name": "New", "updatedAt": "2026-01-01T10:00:00Z", "comments": []},
+        )
+
+    assert result is False
+    assert not put_route.called
 
 
 def test_is_recipe_processed(mock_settings):
