@@ -241,8 +241,6 @@ mealie_translate/
 # OpenAI Configuration
 OPENAI_API_KEY=your_openai_api_key
 OPENAI_MODEL=gpt-4o-mini
-OPENAI_MAX_TOKENS=4000
-OPENAI_TEMPERATURE=0.1
 
 # Mealie Configuration
 MEALIE_BASE_URL=http://your-mealie-server

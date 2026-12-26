@@ -1,13 +1,21 @@
 """OpenAI translation service for recipe content."""
 
 import asyncio
-from typing import Any
+import re
+from collections.abc import Callable
+from typing import Any, TypeVar
 
 from openai import AsyncOpenAI, DefaultAsyncHttpx2Client
 
 from .config import Settings
 from .logger import get_logger
 from .unit_converter import convert_ingredients
+
+T = TypeVar("T")
+
+
+class IncompleteReplyError(Exception):
+    """The LLM's reply is missing part of the translation, so it must not be saved."""
 
 
 class RecipeTranslator:
@@ -108,6 +116,13 @@ TEMPERATURE CONVERSION EXAMPLES:
         """
         translated_recipe = recipe.copy()
 
+        # The ingredient list is the reply most likely to be rejected. Asking for it first
+        # keeps a recipe that fails on every run from paying for all its steps each time.
+        if recipe.get("recipeIngredient"):
+            translated_recipe["recipeIngredient"] = await self._translate_ingredients(
+                recipe["recipeIngredient"]
+            )
+
         if recipe.get("name"):
             translated_recipe["name"] = await self._translate_text(recipe["name"])
 
@@ -120,11 +135,6 @@ TEMPERATURE CONVERSION EXAMPLES:
             translated_recipe[
                 "recipeInstructions"
             ] = await self._translate_instructions(recipe["recipeInstructions"])
-
-        if recipe.get("recipeIngredient"):
-            translated_recipe["recipeIngredient"] = await self._translate_ingredients(
-                recipe["recipeIngredient"]
-            )
 
         if recipe.get("notes"):
             translated_recipe["notes"] = await self._translate_notes(recipe["notes"])
@@ -169,7 +179,7 @@ Text to translate and convert: {text}
             return text
 
         prompt = self._build_translation_prompt(text)
-        return await self._call_openai(prompt)
+        return await self._request_translation(prompt, self._require_text)
 
     async def _translate_instructions(
         self, instructions: list[dict[str, Any]]
@@ -259,11 +269,33 @@ Text to translate and convert: {text}
             texts: List of texts to translate
 
         Returns:
-            List of translated texts
+            List of translated texts, in the order of the given ones
         """
-        if not texts:
+        pending = [i for i, text in enumerate(texts) if text.strip()]
+        if not pending:
             return texts
+        if len(pending) == 1:
+            # Models tend to leave out the number of a list with one line.
+            translated_texts = [await self._translate_text(texts[pending[0]])]
+        else:
+            translated_texts = await self._translate_numbered_list(
+                [" ".join(texts[i].splitlines()) for i in pending]
+            )
 
+        result = list(texts)
+        for i, translated_text in zip(pending, translated_texts, strict=True):
+            result[i] = translated_text
+        return result
+
+    async def _translate_numbered_list(self, texts: list[str]) -> list[str]:
+        """Translate single-line texts in one request.
+
+        Args:
+            texts: Texts to translate, none of them blank
+
+        Returns:
+            One translated text for each given text, in the same order
+        """
         numbered_texts = "\n".join(f"{i + 1}. {text}" for i, text in enumerate(texts))
 
         ingredient_translation_rules = f"""
@@ -302,22 +334,66 @@ Ingredients to translate and convert:
 Return the translations with unit conversions in the same numbered format:
 """
 
-        response = await self._call_openai(prompt)
+        return await self._request_translation(
+            prompt, lambda reply: self._parse_numbered_list(reply, len(texts))
+        )
 
-        translated_lines = response.strip().split("\n")
-        translated_texts = []
+    @staticmethod
+    def _require_text(reply: str) -> str:
+        """Return the reply, or raise IncompleteReplyError if it is empty."""
+        if not reply:
+            raise IncompleteReplyError("The LLM's reply is empty")
+        return reply
 
-        for line in translated_lines:
-            if ". " in line:
-                translated_text = line.split(". ", 1)[1]
-                translated_texts.append(translated_text)
-            else:
-                translated_texts.append(line)
+    @staticmethod
+    def _parse_numbered_list(reply: str, expected: int) -> list[str]:
+        """Return the texts of a list numbered from 1 to `expected`.
 
-        while len(translated_texts) < len(texts):
-            translated_texts.append(texts[len(translated_texts)])
+        Raises:
+            IncompleteReplyError: If a line is missing, added, empty or out of order.
+                Texts are matched to ingredients by position, so guessing here would
+                give an ingredient the text of another one.
+        """
+        lines = [line for line in reply.splitlines() if line.strip()]
+        matches = [re.fullmatch(r"\s*(\d+)[.)]\s+(.*\S)\s*", line) for line in lines]
+        texts = [
+            match[2]
+            for number, match in enumerate(matches, 1)
+            if match and int(match[1]) == number
+        ]
+        if not len(texts) == len(lines) == expected:
+            raise IncompleteReplyError(
+                f"The LLM's reply does not match the {expected} ingredient texts sent: "
+                f"{len(lines)} lines, {len(texts)} of them numbered as expected"
+            )
+        return texts
 
-        return translated_texts[: len(texts)]
+    async def _request_translation(
+        self, prompt: str, parse: Callable[[str], T], model: str | None = None
+    ) -> T:
+        """Ask for a translation until `parse` accepts the reply.
+
+        Args:
+            prompt: The prompt to send to OpenAI
+            parse: Turns the reply into the result, or raises IncompleteReplyError
+            model: Optional model override (for testing different models)
+
+        Returns:
+            The parsed reply
+
+        Raises:
+            IncompleteReplyError: If no attempt gives a complete reply
+        """
+        for attempt in range(1, self.max_retries + 1):
+            reply = await self._call_openai(prompt, model)
+            try:
+                return parse(reply)
+            except IncompleteReplyError as e:
+                self.logger.warning(f"{e} (attempt {attempt}/{self.max_retries})")
+                if attempt == self.max_retries:
+                    raise
+
+        raise IncompleteReplyError("No translation requested: MAX_RETRIES is below 1")
 
     async def _translate_notes(
         self, notes: list[dict[str, Any]]
@@ -359,6 +435,7 @@ Return the translations with unit conversions in the same numbered format:
             The response text from OpenAI
 
         Raises:
+            IncompleteReplyError: If the reply was cut off
             Exception: If all retries fail
         """
         model_to_use = model or self.model
@@ -374,11 +451,9 @@ Return the translations with unit conversions in the same numbered format:
                         },
                         {"role": "user", "content": prompt},
                     ],
-                    max_completion_tokens=2000,
                 )
-
-                content = response.choices[0].message.content
-                return content.strip() if content else ""
+                choice = response.choices[0]
+                break
 
             except Exception as e:
                 self.logger.warning(
@@ -393,8 +468,16 @@ Return the translations with unit conversions in the same numbered format:
                     raise Exception(
                         f"Failed to translate after {self.max_retries} attempts: {e}"
                     ) from e
+        else:
+            return ""
 
-        return ""
+        if choice.finish_reason in ("length", "content_filter"):
+            # The same request would most likely be cut off again.
+            raise IncompleteReplyError(
+                f"The LLM's reply was cut off ({choice.finish_reason})"
+            )
+
+        return (choice.message.content or "").strip()
 
     async def translate_text_with_model(
         self, text: str, model: str | None = None
@@ -415,4 +498,4 @@ Return the translations with unit conversions in the same numbered format:
             return text
 
         prompt = self._build_translation_prompt(text)
-        return await self._call_openai(prompt, model)
+        return await self._request_translation(prompt, self._require_text, model)
