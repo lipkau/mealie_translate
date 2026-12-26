@@ -159,6 +159,9 @@ Processed recipes are tracked via the recipe `extras` field using the configured
 
 Organised recipes are tracked separately after tag/category generation using the configured `ORGANISED_TAG` key.
 
+A recipe that you edit, rename or comment on while it is being processed keeps your version.
+The log names the recipe, and the next run tries it again.
+
 ## Support
 
 - 🐛 **Bug Reports**: [Create an issue](https://github.com/lipkau/mealie_translate/issues/new?template=bug_report.yml)

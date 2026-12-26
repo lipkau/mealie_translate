@@ -197,23 +197,46 @@ class MealieClient:
             )
             raise
 
+    @staticmethod
+    def _version(recipe: dict[str, Any]) -> tuple[Any, Any]:
+        """Return what changes in a recipe whenever someone edits it.
+
+        A new comment does not touch `updatedAt`, yet a PUT without it deletes it. The
+        whole recipe is no better measure: it embeds its foods and sub-recipes, which a
+        PUT leaves alone.
+        """
+        return recipe.get("updatedAt"), recipe.get("comments")
+
     async def update_recipe(
         self, recipe_slug: str, recipe_data: dict[str, Any]
     ) -> bool:
-        """Update a recipe with new data.
+        """Replace a recipe, unless it changed in Mealie since it was read.
 
         Args:
             recipe_slug: The recipe slug/identifier
-            recipe_data: Updated recipe data (must be complete recipe object)
+            recipe_data: Complete recipe as returned by get_recipe_details, with the
+                new values in it
 
         Returns:
-            True if update successful, False otherwise
+            True if the recipe was saved, False if it was changed, renamed or deleted
+            in the meantime and therefore left alone
 
         Raises:
             httpx.HTTPStatusError: If API request fails
         """
         url = f"{self.base_url}/api/recipes/{recipe_slug}"
         self.logger.debug(f"Updating recipe: {url}")
+
+        # A PUT replaces the whole recipe, so it would undo any edit made while the LLM was
+        # working. Mealie offers no conditional update; asking right before the PUT leaves
+        # a gap of one request.
+        current = await self.get_recipe_details(recipe_slug)
+        if current is None or self._version(current) != self._version(recipe_data):
+            self.logger.warning(
+                f"Not saving {recipe_slug}: it was changed, renamed or deleted in Mealie "
+                "while it was being processed. If it still exists, the next run tries it again."
+            )
+            return False
 
         try:
             self.logger.debug(
