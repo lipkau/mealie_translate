@@ -61,9 +61,16 @@ The `Image` job uploads no artifacts. Its job summary lists the image tags and d
 - **Contents**:
   - `bandit-report.json` - Static code analysis results
   - `pip-audit-report.json` - Dependency vulnerability scan
-- **Retention**: 90 days
+- **Retention**: 30 days
 - **Usage**: Security auditing, vulnerability tracking
 - **Size**: ~10-100 KB
+
+### CodeQL Report
+
+- **Artifact Name**: `codeql-report-{run_id}`
+- **Contents**:
+  - `codeql-filtered.sarif` - The CodeQL results uploaded to the Security tab
+- **Retention**: 30 days
 
 ### Docker Image Scan
 
@@ -85,7 +92,7 @@ The `main` image scan uploads its SARIF to the Security tab and keeps no artifac
 | **Test Results**      | 30 days    | Debugging recent failures    |
 | **Integration Tests** | 14 days    | Shorter cycle, less critical |
 | **Build Metadata**    | 90 days    | Deployment traceability      |
-| **Security Reports**  | 90 days    | Compliance & auditing        |
+| **Security Reports**  | 30 days    | Compliance & auditing        |
 | **Deployment Logs**   | 30-90 days | Production: longer retention |
 
 ## 🔍 **GitHub Security Integration**
