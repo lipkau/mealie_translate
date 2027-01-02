@@ -3,6 +3,8 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+import respx
+from httpx import Response
 
 from mealie_translate.config import Settings
 from mealie_translate.mealie_client import MealieClient
@@ -107,6 +109,41 @@ class TestRecipeProcessorIntegration:
             assert stats["total_recipes"] == 0
             assert stats["processed"] == 0
             assert stats["failed"] == 0
+
+    @pytest.mark.parametrize("edited_meanwhile", [False, True])
+    @respx.mock
+    async def test_edit_made_during_translation_is_kept(
+        self, mock_settings, edited_meanwhile
+    ):
+        """A recipe is saved, unless its owner edited it while the LLM was working."""
+        url = f"{mock_settings.mealie_base_url}/api/recipes"
+        stored = {
+            "slug": "kuchen",
+            "name": "Kuchen",
+            "updatedAt": "2026-01-01T10:00:00Z",
+            "comments": [],
+            "extras": {},
+        }
+
+        async def translate(*_):
+            if edited_meanwhile:
+                stored["updatedAt"] = "2026-01-01T10:05:00Z"
+            return "Cake"
+
+        respx.get(url).mock(return_value=Response(200, json={"items": [stored]}))
+        respx.get(f"{url}/kuchen").mock(
+            side_effect=lambda _: Response(200, json=stored)
+        )
+        put_route = respx.put(f"{url}/kuchen").mock(return_value=Response(200, json={}))
+
+        async with RecipeProcessor(mock_settings) as processor:
+            processor.translator._call_openai = AsyncMock(side_effect=translate)
+            stats = await processor.process_all_recipes()
+
+        assert put_route.called is not edited_meanwhile
+        assert (stats["processed"], stats["failed"]) == (
+            (0, 1) if edited_meanwhile else (1, 0)
+        )
 
 
 class TestTranslatorEdgeCases:
