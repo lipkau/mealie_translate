@@ -1,5 +1,7 @@
 """Tests for Mealie API client."""
 
+import asyncio
+
 import pytest
 import respx
 from httpx import Response
@@ -196,3 +198,54 @@ async def test_get_all_recipes_basic_functionality(mock_settings):
     assert recipes[0]["name"] == "Recipe 1"
     assert recipes[1]["name"] == "Recipe 2"
     assert recipes[2]["name"] == "Recipe 3"
+
+
+UNITS_URL = "https://test.mealie.com/api/units"
+CUP = {"id": "cup-id", "name": "cup", "abbreviation": "c"}
+
+
+@respx.mock
+@pytest.mark.parametrize(
+    "stored",
+    [
+        {"id": "ml-id", "name": "milliliter", "abbreviation": "ml"},
+        {"id": "ml-id", "name": "ML"},
+        {"id": "ml-id", "name": "Milli", "aliases": [{"name": "ml"}]},
+        {
+            "id": "ml-id",
+            "name": "мілілітр",
+            "abbreviation": "мл",
+            "standardQuantity": 1.0,
+            "standardUnit": "milliliter",
+        },
+    ],
+)
+async def test_get_or_create_unit_reuses_stored_unit(mock_settings, stored):
+    """A unit the user already has is reused, whatever language it is named in."""
+    respx.get(UNITS_URL).mock(return_value=Response(200, json={"items": [CUP, stored]}))
+
+    async with MealieClient(mock_settings) as client:
+        assert await client.get_or_create_unit("ml") == stored
+
+
+@respx.mock
+async def test_get_or_create_unit_creates_missing_unit_once(mock_settings):
+    """Recipes processed at the same time share one newly created unit."""
+    created = {"id": "g-id", "name": "g"}
+    # Not a gram: Mealie's standard unit is only equivalent at quantity 1.
+    stick = {
+        "id": "stick-id",
+        "name": "stick",
+        "standardQuantity": 113.0,
+        "standardUnit": "gram",
+    }
+    respx.get(UNITS_URL).mock(return_value=Response(200, json={"items": [CUP, stick]}))
+    create = respx.post(UNITS_URL).mock(return_value=Response(201, json=created))
+
+    async with MealieClient(mock_settings) as client:
+        units = await asyncio.gather(
+            client.get_or_create_unit("g"), client.get_or_create_unit("g")
+        )
+
+    assert units == [created, created]
+    assert create.call_count == 1

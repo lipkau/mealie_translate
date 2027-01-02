@@ -7,6 +7,7 @@ from .config import Settings, get_settings
 from .logger import get_logger
 from .mealie_client import MealieClient
 from .translator import RecipeTranslator
+from .unit_converter import convert_ingredients
 
 
 class RecipeProcessor:
@@ -167,6 +168,7 @@ class RecipeProcessor:
                 )
                 return True
 
+            recipe = await self._convert_units(recipe)
             translated_recipe = await self.translator.translate_recipe(recipe)
 
             self.mealie_client.set_recipe_processed_marker(translated_recipe)
@@ -203,6 +205,34 @@ class RecipeProcessor:
         async with self._mealie_semaphore:
             return await self.mealie_client.get_recipe_details(slug)
 
+    async def _convert_units(self, recipe: dict[str, Any]) -> dict[str, Any]:
+        """Convert structured ingredient amounts to metric units stored in Mealie.
+
+        Args:
+            recipe: Recipe whose ingredients to convert (not modified)
+
+        Returns:
+            Recipe with converted ingredients
+
+        Raises:
+            httpx.HTTPError: If a metric unit can be neither found nor created. The
+                recipe must not be saved then: Mealie would reject or misread it.
+        """
+        original = recipe.get("recipeIngredient")
+        if not original:
+            return recipe
+
+        ingredients = convert_ingredients(original)
+        # A dry run saves nothing, so it must not create units either.
+        if not self.dry_run:
+            for before, after in zip(original, ingredients, strict=True):
+                if after.get("unit") != before.get("unit"):
+                    after["unit"] = await self.mealie_client.get_or_create_unit(
+                        after["unit"]["name"]
+                    )
+
+        return {**recipe, "recipeIngredient": ingredients}
+
     async def _translate_with_semaphore(self, recipe: dict[str, Any]) -> dict[str, Any]:
         """Translate recipe with semaphore for rate limiting.
 
@@ -234,6 +264,7 @@ class RecipeProcessor:
             if self.mealie_client.is_recipe_processed(recipe):
                 return {"status": "skipped", "reason": "already processed"}
 
+            recipe = await self._convert_units(recipe)
             translated_recipe = await self._translate_with_semaphore(recipe)
 
             self.mealie_client.set_recipe_processed_marker(translated_recipe)

@@ -96,8 +96,14 @@ Set these environment variables:
 The application automatically converts imperial units to metric:
 
 - **Volume**: 1 cup → 240 ml, 1 tablespoon → 15 ml, 1 teaspoon → 5 ml
-- **Mass**: 1 pound → 454 g, 1 ounce → 28 g
+- **Mass**: 1 pound → 455 g, 1 ounce → 30 g
 - **Temperature**: °F → °C using (°F - 32) × 5/9
+
+Parsed ingredients are linked to the milliliter and gram units of your Mealie instance.
+Their amounts are rounded to the nearest 5 ml or 5 g.
+Amounts below 25 ml or 25 g are not rounded, because that changes them too much: 1½ teaspoons become 7.5 ml.
+If Mealie has no such unit, the application creates `ml` or `g`.
+For that, the API token's user needs permission to organize the group's data.
 
 ## Local Development
 

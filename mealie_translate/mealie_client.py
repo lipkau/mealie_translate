@@ -8,6 +8,13 @@ import httpx
 from .config import Settings
 from .logger import get_logger
 
+# The metric units the converter produces, under the names Mealie may store them by. The
+# full name is also Mealie's language-independent `standardUnit`.
+METRIC_UNITS = {
+    "ml": ("milliliter", "millilitre"),
+    "g": ("gram",),
+}
+
 
 class MealieClient:
     """Async client for interacting with Mealie API."""
@@ -25,6 +32,8 @@ class MealieClient:
         self.retry_delay = settings.retry_delay
         self._client: httpx.AsyncClient | None = None
         self._http_version_logged = False
+        self._metric_units: dict[str, dict[str, Any]] = {}
+        self._metric_units_lock = asyncio.Lock()
         self.logger = get_logger(__name__)
 
     async def __aenter__(self) -> "MealieClient":
@@ -234,6 +243,64 @@ class MealieClient:
                 except (ValueError, AttributeError):
                     self.logger.error(f"Response text: {e.response.text[:500]}")
             raise
+
+    async def get_or_create_unit(self, abbreviation: str) -> dict[str, Any]:
+        """Return the unit Mealie stores for a metric abbreviation, creating it if needed.
+
+        Args:
+            abbreviation: A key of METRIC_UNITS
+
+        Returns:
+            Unit dictionary with the id Mealie needs to link an ingredient to it
+
+        Raises:
+            httpx.HTTPStatusError: If an API request fails
+        """
+        # Recipes are processed concurrently; without the lock each would create the unit.
+        async with self._metric_units_lock:
+            if abbreviation not in self._metric_units:
+                url = f"{self.base_url}/api/units"
+                response = await self._request_with_retry(
+                    "GET", url, params={"page": 1, "perPage": -1}
+                )
+                unit = self._find_metric_unit(response.json()["items"], abbreviation)
+                if unit is None:
+                    response = await self._request_with_retry(
+                        "POST",
+                        url,
+                        json={
+                            "name": abbreviation,
+                            "abbreviation": abbreviation,
+                            "fraction": False,
+                            "standardQuantity": 1,
+                            "standardUnit": METRIC_UNITS[abbreviation][0],
+                        },
+                    )
+                    unit = response.json()
+                    self.logger.info(f"Created unit in Mealie: {abbreviation}")
+                self._metric_units[abbreviation] = unit
+            return self._metric_units[abbreviation]
+
+    @staticmethod
+    def _find_metric_unit(
+        units: list[dict[str, Any]], abbreviation: str
+    ) -> dict[str, Any] | None:
+        """Find a metric unit by its standard unit, or else by name or abbreviation."""
+        standard_unit = METRIC_UNITS[abbreviation][0]
+        for unit in units:
+            if (
+                unit.get("standardUnit") == standard_unit
+                and unit.get("standardQuantity") == 1
+            ):
+                return unit
+
+        names = {abbreviation, *METRIC_UNITS[abbreviation]}
+        for unit in units:
+            labels = [unit.get("name"), unit.get("abbreviation")]
+            labels += [alias.get("name") for alias in unit.get("aliases") or []]
+            if any(label and label.strip().lower() in names for label in labels):
+                return unit
+        return None
 
     async def mark_recipe_as_processed(self, recipe_slug: str) -> bool:
         """Mark a recipe as processed by setting the configured extras marker.
