@@ -286,7 +286,6 @@ class OrganizerGenerator(ABC):
             self.logger.info(
                 f"[DRY RUN] Would add {self.organizer_name}s {new_names} to '{recipe_name}'"
             )
-            return True
 
         new_objects: list[dict[str, Any]] = []
         for name in new_names:
@@ -377,15 +376,24 @@ class RecipeOrganizer:
     """Orchestrates tag and category generation for Mealie recipes."""
 
     def __init__(self, settings: Settings | None = None, dry_run: bool = False) -> None:
-        """Initialise the organiser."""
+        """Initialise the organiser.
+
+        Args:
+            settings: Application settings (optional, will load from env if
+                not provided)
+            dry_run: If True, preview changes without saving to Mealie, even if
+                the settings do not ask for it
+        """
         self.settings = settings or get_settings()
         self.organised_tag = self.settings.organised_tag
         self.mealie_client = MealieClient(self.settings)
         self.translator = RecipeTranslator(self.settings)
         self.logger = get_logger(__name__)
-        self.dry_run = dry_run
-        self._tag_gen = TagGenerator(self.mealie_client, self.translator, dry_run)
-        self._cat_gen = CategoryGenerator(self.mealie_client, self.translator, dry_run)
+        self.dry_run = dry_run or self.settings.dry_run
+        self._tag_gen = TagGenerator(self.mealie_client, self.translator, self.dry_run)
+        self._cat_gen = CategoryGenerator(
+            self.mealie_client, self.translator, self.dry_run
+        )
         self._semaphore = asyncio.Semaphore(self.settings.max_concurrent_requests)
 
     async def __aenter__(self) -> "RecipeOrganizer":

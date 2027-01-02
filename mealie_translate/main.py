@@ -67,7 +67,7 @@ Examples:
 
         logger.info("Configuration loaded successfully")
 
-        dry_run = args.dry_run
+        dry_run = args.dry_run or settings.dry_run
         if dry_run:
             logger.info("[DRY RUN] Preview mode enabled - no changes will be saved")
 

@@ -128,6 +128,9 @@ python main.py --recipe my-recipe-slug --dry-run
 python main.py --config /path/to/.env
 ```
 
+A dry run reads from Mealie and logs what it would change.
+It still sends every unprocessed recipe to OpenAI, so with `DRY_RUN=true` each scheduled run costs the same again.
+
 👥 **Contributing**: See our [Contributing Guide](.github/CONTRIBUTING.md) for development setup, coding standards,
 and contribution workflow.
 
